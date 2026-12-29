@@ -31,8 +31,17 @@ export function createUi() {
   const set = (key, value, apply) => { if (seen[key] !== value) { seen[key] = value; apply(value) } }
   let bubbles = [], picked = 0, choose = null
 
+  const cardHtml = (id, i, text, hint, dots) => `<div class="card ${id >= 14 ? 'evo' : ''}" style="--i:${i}"><div class="icon">${ABILITIES[id].icon}</div><h3>${ABILITIES[id].name}</h3><p>${text}${hint}</p><div class="tag">${dots}</div></div>`
+
   const ui = {
     el,
+    /** Paints cards and big text once during the title. */
+    warm() {
+      q.cardTitle.textContent = 'Level up!'
+      q.row.innerHTML = [0, 1, 14].map((id, i) => cardHtml(id, i, ABILITIES[id].text, '', '<i class="on"></i><i></i>')).join('')
+      q.row.children[1].classList.add('sel')
+      el.cards.classList.add('warm')
+    },
     hud(sim) {
       const xp = Math.min(1, sim.getU('xp') / sim.getU('xp_next')), t = sim.getF('time'), dawn = 360
       set('xp', Math.round(xp * 400) / 400, v => { q.xpBar.style.transform = q.xpLate.style.transform = `scaleX(${v})` })
@@ -69,6 +78,7 @@ export function createUi() {
       for (const b of bubbles) b.el.remove()
       bubbles = []
       el.toast.innerHTML = ''
+      el.cards.classList.remove('warm')
       for (const s of ['cards', 'pause', 'end']) el[s].classList.remove('on')
     },
     gem() { once(el.xp, 'pop') },
@@ -113,7 +123,7 @@ export function createUi() {
         const dots = id >= 14 ? 'Evolution' : id === 13 ? 'Who knows?' : Array.from({ length: max }, (_, k) => `<i class="${k <= lv ? 'on' : ''}"></i>`).join('')
         const text = lv && LEVEL_TEXT[id]?.[lv] || a.text
         const hint = id < 13 && mate !== undefined && sim.level(mate) && !lv ? `<br><span style="color:#ffc23d">Goes well with ${ABILITIES[mate].name}</span>` : ''
-        return `<div class="card ${id >= 14 ? 'evo' : ''}" style="--i:${i}"><div class="icon">${a.icon}</div><h3>${a.name}</h3><p>${text}${hint}</p><div class="tag">${dots}</div></div>`
+        return cardHtml(id, i, text, hint, dots)
       }).join('')
       const cards = [...q.row.children]
       picked = Math.min(1, cards.length - 1)

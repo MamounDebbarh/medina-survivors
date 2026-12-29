@@ -25,6 +25,8 @@ async function main() {
   const actors = createActors(stage.scene, sim, fx)
   const ui = createUi()
 
+  ui.warm()
+
   let mode = 'title', slow = 1, freeze = 0, wait = 0, dawn = 0, clock = 0
   const held = new Map() // Key code -> direction.
   const MOVES = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] }
