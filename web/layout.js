@@ -7,7 +7,7 @@ export const Gem = { SIZE: 8, x: 0, y: 1, vx: 2, vy: 3, t: 4, value: 5, kind: 6,
 export const Event = { SIZE: 6, x: 0, y: 1, a: 2, b: 3, kind: 4, c: 5 }
 export const Rock = { SIZE: 4, x: 0, y: 1, r: 2, kind: 3 }
 export const Hero = { SIZE: 21, x: 0, y: 1, vx: 2, vy: 3, hp: 4, max_hp: 5, face: 6, phase: 7, iframe: 8, squash: 9, smoke: 10, slow: 11, pull: 12, lid_angle: 13, lid_radius: 14, lid_count: 15, khamsa: 16, khamsa_t: 17, magnet: 18, rush_t: 19, power_t: 20 }
-export const World = { SIZE: 33929, phase: 0, time: 1, dawn: 2, seed: 3, uid: 4, kills: 5, level: 6, xp: 7, xp_next: 8, n_foes: 9, n_shots: 10, n_zones: 11, n_gems: 12, n_events: 13, n_rocks: 14, n_choices: 15, boss_hp: 16, boss_max: 17, boss_kind: 18, spawn_t: 19, special_t: 20, wave: 21, luck_t: 22, luck_kind: 23, cd_shoe: 24, cd_tea: 25, cd_oil: 26, cd_mum: 27, cd_nail: 28, cd_goat: 29, hero: 30, choices: 51, levels: 55, foes: 73, shots: 16713, zones: 20553, gems: 21513, events: 25609, rocks: 28681, grid_head: 29193, grid_next: 33289 }
+export const World = { SIZE: 33931, phase: 0, time: 1, dawn: 2, seed: 3, uid: 4, kills: 5, level: 6, xp: 7, xp_next: 8, n_foes: 9, n_shots: 10, n_zones: 11, n_gems: 12, n_events: 13, n_rocks: 14, n_choices: 15, boss_hp: 16, boss_max: 17, boss_kind: 18, spawn_t: 19, special_t: 20, wave: 21, luck_t: 22, luck_kind: 23, cd_shoe: 24, cd_tea: 25, cd_oil: 26, cd_mum: 27, cd_nail: 28, cd_goat: 29, view_x: 30, view_y: 31, hero: 32, choices: 53, levels: 57, foes: 75, shots: 16715, zones: 20555, gems: 21515, events: 25611, rocks: 28683, grid_head: 29195, grid_next: 33291 }
 export const K = {
   MAX_FOES: 640,
   MAX_SHOTS: 256,

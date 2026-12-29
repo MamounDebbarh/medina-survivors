@@ -2,8 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Medina Survivors</title>
+<meta name="description" content="A funny survivor-like game in a Moroccan medina at night. Stay alive until the rooster crows.">
+<meta name="theme-color" content="#0c0718">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M8 24 11 7h10l3 17z' fill='%23d8262f'/><path d='M16 7q8 1 9 11' stroke='%23ffcf4a' stroke-width='2' fill='none'/></svg>">
 <link rel="preload" href="vendor/lemonada/lemonada-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -11,6 +15,7 @@
 </head>
 <body>
 <canvas id="view"></canvas>
+<div id="stick"><b></b><i></i></div>
 <div id="bubbles"></div>
 <div id="hud" class="off">
   <div id="xp"><i></i><b></b></div>
@@ -21,12 +26,14 @@
   <div id="health"><svg viewBox="0 0 24 24"><path d="M12 21C-4 10 5 1 12 7c7-6 16 3 0 14z"/></svg><div><u></u><i></i><span></span></div><div id="hands"></div></div>
   <div id="bag"></div>
 </div>
+<div id="tools"><button id="mute" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l6 5V4L8 9z"/><path class="wave" d="M17 8q3 4 0 8"/></svg></button><button id="menu" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button></div>
 <div id="toast"></div>
-<div id="cards"><h2><span></span></h2><div class="row"></div><p>Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, or move with <kbd>←</kbd> <kbd>→</kbd> and press <kbd>Enter</kbd></p></div>
+<div id="cards"><h2><span></span></h2><div class="row"></div><p class="tap">Tap a card</p><p class="nokeys">Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, or move with <kbd>←</kbd> <kbd>→</kbd> and press <kbd>Enter</kbd></p></div>
 <div id="title">
   <div class="logo"><small>مدينة</small><h1><span>Medina</span><span>Survivors</span></h1><p>Stay alive until the rooster crows.</p></div>
   <button id="start">Enter the night</button>
-  <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> or arrows: move</span><span><kbd>P</kbd> pause</span><span><kbd>M</kbd> sound</span></div>
+  <p class="tap">Slide your thumb anywhere to move. The slippers fly by themselves.</p>
+  <div class="keys nokeys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> or arrows: move</span><span><kbd>P</kbd> pause</span><span><kbd>M</kbd> sound</span></div>
 </div>
 <div id="pause"><h2>Mint tea break</h2><button>Back to the street</button></div>
 <div id="end"><h2></h2><p></p><div class="stats"></div><div class="loot"></div><button>One more night</button></div>

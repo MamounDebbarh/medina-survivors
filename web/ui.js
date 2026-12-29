@@ -41,6 +41,9 @@ export function createUi() {
       q.row.innerHTML = [0, 1, 14].map((id, i) => cardHtml(id, i, ABILITIES[id].text, '', '<i class="on"></i><i></i>')).join('')
       q.row.children[1].classList.add('sel')
       el.cards.classList.add('warm')
+      el.bubbles.innerHTML = '<div style="transform: translate(300px, 300px)"><p>...</p></div>'
+      el.toast.innerHTML = '<div><strong>A</strong><span>a</span></div><div class="bad"><strong>A</strong></div>'
+      el.bubbles.style.opacity = el.toast.style.opacity = 0.004
     },
     hud(sim) {
       const xp = Math.min(1, sim.getU('xp') / sim.getU('xp_next')), t = sim.getF('time'), dawn = 360
@@ -77,7 +80,8 @@ export function createUi() {
       for (const k in seen) delete seen[k]
       for (const b of bubbles) b.el.remove()
       bubbles = []
-      el.toast.innerHTML = ''
+      el.toast.innerHTML = el.bubbles.innerHTML = ''
+      el.bubbles.style.opacity = el.toast.style.opacity = ''
       el.cards.classList.remove('warm')
       for (const s of ['cards', 'pause', 'end']) el[s].classList.remove('on')
     },
@@ -110,7 +114,7 @@ export function createUi() {
         const [x, y] = project(p[0], b.tall, p[1])
         const off = x < -20 || x > innerWidth + 20 || y < 20 || y > innerHeight + 60
         b.el.style.opacity = off ? 0 : 1
-        b.el.style.transform = `translate(${Math.max(130, Math.min(innerWidth - 130, x))}px, ${Math.max(70, y)}px)`
+        b.el.style.transform = `translate(${Math.max(Math.min(130, innerWidth / 2), Math.min(innerWidth - Math.min(130, innerWidth / 2), x))}px, ${Math.max(70, y)}px)`
         return true
       })
     },

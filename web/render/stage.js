@@ -4,7 +4,7 @@ import { EffectComposer } from '../vendor/three/jsm/postprocessing/EffectCompose
 import { RenderPass } from '../vendor/three/jsm/postprocessing/RenderPass.js'
 import { ShaderPass } from '../vendor/three/jsm/postprocessing/ShaderPass.js'
 import { UnrealBloomPass } from '../vendor/three/jsm/postprocessing/UnrealBloomPass.js'
-import { uniforms } from './light.js'
+import { uniforms, PHONE } from './light.js'
 
 const lerp = (a, b, t) => a + (b - a) * t
 const VIEW = new THREE.Vector3(0, 18.4, 11.2)
@@ -22,14 +22,15 @@ export function createStage(canvas) {
   const sky = new THREE.HemisphereLight(0x6a78d8, 0x3a2440, 0.95)
   const moon = new THREE.DirectionalLight(0x9ab0ff, 1.15)
   moon.castShadow = true
-  moon.shadow.mapSize.set(2048, 2048)
+  const shadowSize = PHONE ? 1024 : 2048
+  moon.shadow.mapSize.set(shadowSize, shadowSize)
   Object.assign(moon.shadow.camera, { left: -24, right: 24, top: 22, bottom: -22, near: 1, far: 70 })
   moon.shadow.bias = -0.0006
   moon.shadow.normalBias = 0.04
   moon.shadow.radius = 2.5
   scene.add(sky, moon, moon.target)
 
-  const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })
+  const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: PHONE ? 2 : 4 })
   const composer = new EffectComposer(renderer, target)
   composer.addPass(new RenderPass(scene, camera))
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.65, 1.0)
@@ -76,15 +77,21 @@ export function createStage(canvas) {
     close: 0, // Extra zoom for the finale.
     drop: 0, // Moves the finale picture up, above the panel.
     quality: 1,
+    zoom: 1, // Tall screens see from higher up, so that the sides stay in view.
+    /** Distance from the hero to just outside the screen: [x, y]. */
+    reach: [19, 15.2],
     resize() {
       const w = innerWidth, h = innerHeight
-      const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(2560 * 1440 / (w * h))) * stage.quality
+      const ratio = Math.min(devicePixelRatio, PHONE ? 1.6 : 2, Math.sqrt(2560 * 1440 / (w * h))) * stage.quality
       renderer.setPixelRatio(ratio)
       renderer.setSize(w, h, false)
       composer.setPixelRatio(ratio)
       composer.setSize(w, h)
       camera.aspect = w / h
       g.uAspect.value = w / h
+      stage.zoom = Math.min(1.75, Math.max(1, (1.25 / camera.aspect) ** 0.62))
+      const half = Math.tan(19 * Math.PI / 180) * VIEW.length() * stage.zoom
+      stage.reach = [Math.max(13, half * camera.aspect * 1.28 + 2), half * 1.75 + 2.2]
       camera.updateProjectionMatrix()
     },
     shake(amount) { stage.trauma = Math.min(1, stage.trauma + amount) },
@@ -104,11 +111,11 @@ export function createStage(canvas) {
       const t = stage.title * stage.title * (3 - 2 * stage.title), c = stage.close
       // A far near-plane gives the ground effects enough depth precision.
       camera.near = t > 0 ? 1 : 5
-      camera.far = t > 0 ? 400 : 130
+      camera.far = t > 0 ? 400 : 160
       camera.updateProjectionMatrix()
       // Title: a slow walk round the fountain, with the houses and the moon behind.
       const a = 0.32 + Math.sin(now * 0.06) * 0.22
-      const near = 1 - stage.punch * 0.05 - c * 0.42
+      const near = (1 - stage.punch * 0.05 - c * 0.42) * stage.zoom
       camera.position.set(
         lerp(stage.look.x + sx, Math.sin(a) * 9.6 - 1, t),
         lerp(VIEW.y * near - c * 2, 2.7 + Math.sin(now * 0.11) * 0.25, t),
@@ -117,7 +124,7 @@ export function createStage(canvas) {
       camera.rotateZ(Math.sin(now * 57) * 0.012 * s)
       const mx = lerp(stage.look.x, 0, t), mz = lerp(stage.look.z, 0, t)
       // Whole shadow texels, so the shadow edges do not swim.
-      const q = 48 / 2048
+      const q = 48 / shadowSize
       moon.target.position.set(Math.round(mx / q) * q, 0, Math.round(mz / q) * q)
       moon.position.copy(moon.target.position).add(new THREE.Vector3(-13, 27, -12))
     },
@@ -139,6 +146,17 @@ export function createStage(canvas) {
     render() { renderer.info.reset(); composer.render() },
   }
   addEventListener('resize', stage.resize)
+
+  // Keeps the game smooth on slow machines: fewer pixels when frames are late.
+  let slowTime = 0
+  stage.watch = real => {
+    slowTime = real > 1 / 48 ? slowTime + Math.min(real, 0.05) : Math.max(0, slowTime - real * 2)
+    if (slowTime < 1.2 || stage.quality <= 0.5) return
+    slowTime = 0
+    stage.quality = Math.max(0.5, stage.quality * 0.82)
+    if (stage.quality < 0.7) for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = 0; t.dispose() }
+    stage.resize()
+  }
   stage.resize()
   return stage
 }

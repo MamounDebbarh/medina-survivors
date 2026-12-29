@@ -164,6 +164,9 @@ pub struct World {
     pub cd_mum: f32
     pub cd_nail: f32
     pub cd_goat: f32
+    /// Distance from the hero to just outside the screen. The page sets these.
+    pub view_x: f32
+    pub view_y: f32
     pub hero: Hero
     pub choices: [u32; 4]
     pub levels: [u32; 18]

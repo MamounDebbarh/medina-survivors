@@ -13,6 +13,8 @@ pub fn game_init(mut w: World, seed: u32) {
     }
     w.phase = PLAY
     w.dawn = 360.0
+    w.view_x = 19.0
+    w.view_y = 15.2
     w.level = 1
     w.xp_next = 5
     w.levels[A_SHOE.to_u64()] = 1
@@ -105,7 +107,7 @@ pub fn game_debug(mut w: World, what: u32, value: u32) {
     if what == 0 { w.time = value.to_f32() }
     if what == 1 && value < 18 { w.take(value) }
     if what == 2 && value <= AICHA {
-        let (x, y) = w.edge(9.0)
+        let (x, y) = w.edge(0.5)
         w.add_foe(value, x, y, 1.0)
         if is_boss(value) { w.emit(E_BOSS, x, y, 0.0, 0.0, value) }
     }

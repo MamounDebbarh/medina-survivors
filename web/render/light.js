@@ -2,7 +2,9 @@
 import * as THREE from 'three'
 
 export const TOWN = 64 // Half size of the light map, in metres.
-export const MAX_LIGHTS = 10
+// Phones and tablets: a finger is the main pointer.
+export const PHONE = matchMedia('(pointer: coarse)').matches
+export const MAX_LIGHTS = PHONE ? 5 : 10
 
 export const uniforms = {
   uTime: { value: 0 },

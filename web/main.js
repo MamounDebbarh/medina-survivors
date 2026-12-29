@@ -64,6 +64,44 @@ async function main() {
   $('#pause button').onclick = () => pause(false)
   $('#end button').onclick = () => start()
 
+  // Touch: the stick appears under the thumb, anywhere on the picture.
+  const stick = $('#stick'), knob = $('#stick i'), REACH = 52
+  let thumb = null
+  const touchOn = () => document.body.classList.add('touch')
+  if (matchMedia('(pointer: coarse)').matches) touchOn()
+  $('#view').addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return
+    touchOn()
+    if (thumb || mode === 'title') return
+    thumb = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }
+    $('#view').setPointerCapture(e.pointerId)
+    moveStick()
+    stick.classList.add('on')
+  })
+  const moveStick = () => {
+    stick.style.transform = `translate(${thumb.x}px, ${thumb.y}px)`
+    knob.style.transform = `translate(${thumb.dx}px, ${thumb.dy}px)`
+  }
+  $('#view').addEventListener('pointermove', e => {
+    if (e.pointerId !== thumb?.id) return
+    thumb.dx = e.clientX - thumb.x
+    thumb.dy = e.clientY - thumb.y
+    const d = Math.hypot(thumb.dx, thumb.dy)
+    if (d > REACH) {
+      // The base follows the thumb: a change of direction is always one short move.
+      const over = 1 - REACH / d
+      thumb.x += thumb.dx * over; thumb.y += thumb.dy * over
+      thumb.dx -= thumb.dx * over; thumb.dy -= thumb.dy * over
+    }
+    moveStick()
+  })
+  const release = e => { if (e.pointerId === thumb?.id) { thumb = null; stick.classList.remove('on') } }
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('#view').addEventListener(type, release)
+  addEventListener('contextmenu', e => { if (document.body.classList.contains('touch')) e.preventDefault() })
+  document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') pause(true) })
+  $('#menu').onclick = () => { if (mode === 'play') pause(true) }
+  $('#mute').onclick = () => $('#mute').classList.toggle('off', toggleMute())
+
   function start() {
     startAudio()
     document.activeElement?.blur()
@@ -72,6 +110,7 @@ async function main() {
     // The town was drawn from the first seed: keep the same solid scenery.
     sim.f.set(scenery, sim.at + World.rocks)
     sim.u[sim.at + World.n_rocks] = sceneryCount
+    setReach()
     ui.reset()
     actors.reset()
     actors.rooster.on = false
@@ -81,6 +120,11 @@ async function main() {
     held.clear()
     ui.toast('The night begins', 'Watch out for the cats')
   }
+  const setReach = () => {
+    sim.f[sim.at + World.view_x] = stage.reach[0]
+    sim.f[sim.at + World.view_y] = stage.reach[1]
+  }
+  addEventListener('resize', setReach)
   function pause(on) {
     mode = on ? 'pause' : 'play'
     held.clear()
@@ -129,7 +173,7 @@ async function main() {
           budget -= crit ? 0.5 : 1
           fx.number(Math.max(1, Math.round(a)) + (crit ? '!' : ''), x + fx.rand(-0.35, 0.35), c >= K.TAXI ? 2.8 : 1.3, z, crit ? 0.72 : 0.42, crit ? '#ffb01f' : '#fff6e0')
           fx.sparks(x, 0.7, z, crit ? 9 : 4, crit ? '#ffb03a' : '#ffe0a0', { speed: crit ? 11 : 7 })
-          fx.spawn(11, x, 0.75, z, 0, 0, 0, 0.13, 0.35, crit ? 1.5 : 0.95, '#fff0c8', { power: 1.6 })
+          if (c < K.TAXI) fx.spawn(11, x, 0.75, z, 0, 0, 0, 0.13, 0.35, crit ? 1.5 : 0.95, '#fff0c8', { power: 1.6 })
           sound(crit ? 'crit' : 'hit')
           if (crit) stage.shake(0.07)
           break
@@ -158,7 +202,7 @@ async function main() {
         }
         case K.E_GEM: sound('gem'); fx.sparks(x, 0.6, z, 2, '#7afff0', { speed: 4 }); ui.gem(); break
         case K.E_HURT:
-          stage.shake(0.55); stage.hurt(); ui.hurt(); sound('hurt'); freeze = Math.max(freeze, 0.06)
+          stage.shake(0.55); stage.hurt(); if (thumb) navigator.vibrate?.(25); ui.hurt(); sound('hurt'); freeze = Math.max(freeze, 0.06)
           fx.number(Math.round(a), x, 1.9, z, 0.85, '#ff4a4a')
           fx.stars(x, 1, z, 9, ['#ff5a5a', '#ffffff'], { speed: 7 })
           break
@@ -273,7 +317,7 @@ async function main() {
 
   const smoothstep = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
   let before = performance.now(), motes = 0
-  const meter = { frames: [], cpu: [] }
+  const meter = { frames: [], cpu: [], last: before }
 
   function frame(at) {
     requestAnimationFrame(frame)
@@ -304,6 +348,7 @@ async function main() {
     if (mode === 'play') {
       let ix = 0, iy = 0
       for (const [x, y] of held.values()) { ix += x; iy += y }
+      if (thumb && Math.hypot(thumb.dx, thumb.dy) > 7) { ix = thumb.dx; iy = thumb.dy }
       if (pilot) [ix, iy] = pilot()
       // Small steps keep fast things honest; no input is ever delayed by a frame.
       let left = dt
@@ -351,6 +396,8 @@ async function main() {
     setMusic(mode !== 'title' && mode !== 'over' && mode !== 'pause', Math.min(1, t / 240 + (hp < 0.3 ? 0.2 : 0)), sim.getF('boss_hp') > 0)
     tickMusic()
     stage.render()
+    if (mode === 'play' && !document.hidden) stage.watch((at - meter.last) / 1000)
+    meter.last = at
     meter.cpu.push(performance.now() - started)
     if (meter.cpu.length > 600) meter.cpu.shift()
   }

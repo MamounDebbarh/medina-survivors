@@ -133,5 +133,58 @@ button:active { transform: translateY(4px) scale(.98); box-shadow: 0 2px 0 #a850
 #end .loot { display: flex; gap: 9px; margin-top: 22px; } #end .loot svg { width: 46px; height: 46px; background: #1d0f30e0; border-radius: 12px; padding: 5px; }
 #end.on h2 { animation: bump .7s var(--spring); }
 #fail { position: fixed; inset: auto 0 0; padding: 14px; background: #8a1a2a; display: none; }
-@media (max-width: 860px) { .card { width: 176px; height: 300px; padding: 12px; } .card .icon { width: 80px; height: 80px; } #cards .row { gap: 14px; } }
-@media (max-height: 640px) { .card { height: 316px; } #cards .row { margin: 14px 0; } }
+/* Touch */
+#view, #tools button { touch-action: none; }
+body { touch-action: manipulation; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+.tap, #tools { display: none; }
+.touch .tap { display: block; } .touch .nokeys { display: none; }
+#title .tap { font-size: .95rem; text-align: center; padding: 0 24px; text-shadow: 0 2px 6px #000; }
+#stick { position: fixed; left: 0; top: 0; opacity: 0; transition: opacity .15s; pointer-events: none; will-change: transform; }
+#stick.on { opacity: 1; }
+#stick b, #stick i { position: absolute; border-radius: 50%; }
+#stick b { inset: -58px; width: 116px; height: 116px; border: 3px solid #ffe6ae90; background: radial-gradient(#ffb03a00 40%, #ffb03a2e); }
+#stick i { width: 54px; height: 54px; margin: -27px; background: radial-gradient(#fff3c4, #ffc23d 60%, #f0862f); box-shadow: 0 4px 14px #0008; opacity: .88; }
+.touch #tools { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(104px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 10px; z-index: 2; }
+#tools button { width: 46px; height: 46px; padding: 10px; border-radius: 14px; background: #1d0f30d8; box-shadow: 0 0 0 2px #f2d59a88; }
+#tools svg { width: 100%; display: block; fill: var(--cream); } #tools .wave { fill: none; stroke: var(--cream); stroke-width: 2.4; stroke-linecap: round; } #tools .off { opacity: .45; }
+#title:not(.off) ~ #tools, #hud.off ~ #tools { display: none; }
+
+/* Notches */
+#xp { padding-top: env(safe-area-inset-top); height: calc(20px + env(safe-area-inset-top)); }
+#level { right: calc(18px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); }
+#kills { right: calc(22px + env(safe-area-inset-right)); top: calc(74px + env(safe-area-inset-top)); }
+#clock { top: calc(27px + env(safe-area-inset-top)); }
+#bag { left: calc(20px + env(safe-area-inset-left)); top: calc(34px + env(safe-area-inset-top)); }
+#health { left: calc(22px + env(safe-area-inset-left)); bottom: calc(22px + env(safe-area-inset-bottom)); }
+
+@media (max-width: 1000px) and (min-width: 621px) { .card { width: 200px; } #cards .row { gap: 26px; } }
+
+/* Phone, upright: cards become wide rows. */
+@media (max-width: 620px) {
+  #clock { width: 118px; margin-left: -59px; } #clock span { font-size: 1.3rem; bottom: -10px; }
+  #bag { left: 10px; top: calc(98px + env(safe-area-inset-top)); width: 136px; gap: 6px; } #bag > div { width: 34px; height: 34px; border-radius: 9px; } #bag b { font-size: .6rem; min-width: 15px; line-height: 15px; }
+  #health { left: 8px; bottom: auto; top: calc(30px + env(safe-area-inset-top)); flex-wrap: wrap; width: 160px; } #health > svg { width: 34px; margin-right: -10px; } #health > div:nth-child(2) { width: 108px; height: 22px; } #health span { font-size: .66rem; line-height: 16px; }
+  #hands { width: 100%; margin: 2px 0 0 6px; } #hands svg { width: 22px; height: 22px; }
+  #level { width: 48px; height: 48px; right: 10px; font-size: 1.15rem; } #kills { right: 14px; top: calc(62px + env(safe-area-inset-top)); font-size: .95rem; } #kills svg { width: 19px; }
+  #boss { top: auto; bottom: calc(22px + env(safe-area-inset-bottom)); width: 82vw; } #boss em { font-size: .82rem; } #boss div { height: 13px; }
+  #bubbles p { font-size: .76rem; padding: 4px 10px 5px; }
+  #toast { top: 30%; padding: 0 12px; } #toast span { font-size: .95rem; }
+  #cards .row { flex-direction: column; gap: 20px; margin: 26px 0 22px; width: min(88vw, 400px); }
+  .card { width: 100%; height: auto; min-height: 112px; padding: 12px 16px 12px 104px; border-radius: 24px; text-align: left; } .card::before { inset: 6px; border-radius: 19px; }
+  .card .icon { position: absolute; left: 14px; top: 50%; width: 82px; height: 82px; margin: -41px 0 0; padding: 9px; } .card h3 { min-height: 0; display: block; font-size: 1rem; margin-bottom: 3px; } .card p { font-size: .76rem; } .card .tag { position: static; margin-top: 7px; }
+  .card.sel { transform: scale(1.03); }
+  .logo h1 { font-size: 19vw; } .logo small { font-size: 1.7rem; } .logo p { padding: 0 20px; } #start { font-size: 1.4rem; }
+  #end p { padding: 0 20px; text-align: center; } #end .stats { gap: 10px; } #end .stats div { min-width: 0; width: 28vw; padding: 10px 4px; } #end .stats b { font-size: 1.35rem; } #end .loot { flex-wrap: wrap; justify-content: center; width: 88vw; } #end .loot svg { width: 38px; height: 38px; } #end h2 { text-align: center; padding: 0 10px; }
+}
+
+/* Phone, on its side: everything is lower. */
+@media (max-height: 520px) and (min-width: 621px) {
+  #cards h2 { font-size: 1.5rem; -webkit-text-stroke-width: 6px; } #cards .row { margin: 20px 0 16px; gap: 22px; } #cards > p { font-size: .74rem; }
+  .card { width: 196px; height: 232px; padding: 8px 14px; border-radius: 70px 70px 20px 20px; } .card::before { inset: 6px; border-radius: 64px 64px 15px 15px; } .card .icon { width: 72px; height: 72px; padding: 8px; margin: 4px auto 0; } .card h3 { font-size: .9rem; } .card p { font-size: .69rem; line-height: 1.3; } .card .tag { bottom: 11px; } .card.sel { transform: translateY(-5px) scale(1.04); }
+  #clock { width: 116px; margin-left: -58px; } #clock span { font-size: 1.25rem; bottom: -10px; } #bag > div { width: 34px; height: 34px; } #bag { width: 260px; } #bag b { font-size: .6rem; min-width: 15px; line-height: 15px; }
+  #health { bottom: calc(10px + env(safe-area-inset-bottom)); } #health > svg { width: 36px; } #health > div:nth-child(2) { width: 170px; height: 22px; } #health span { font-size: .68rem; line-height: 16px; }
+  #boss { top: calc(88px + env(safe-area-inset-top)); width: 40vw; } #boss em { font-size: .82rem; } #boss div { height: 12px; }
+  .logo h1 { font-size: 15vh; } .logo small { font-size: 1.1rem; } .logo p { font-size: .9rem; margin-top: 1.5em; } #start { font-size: 1.15rem; } #title .tap { font-size: .8rem; }
+  #end h2, #pause h2 { font-size: 1.8rem; -webkit-text-stroke-width: 7px; } #end p { font-size: .85rem; margin: 0 0 .6em; } #end .stats div { padding: 6px 12px; min-width: 104px; font-size: .72rem; } #end .stats b { font-size: 1.15rem; } #end .loot { margin-top: 8px; } #end .loot svg { width: 30px; height: 30px; } #end button, #pause button { font-size: 1rem; margin-top: 12px; }
+  #bubbles p { font-size: .76rem; padding: 4px 10px 5px; } #toast { top: 20%; } #toast strong { font-size: 1.9rem; -webkit-text-stroke-width: 7px; } #toast span { font-size: .9rem; }
+}

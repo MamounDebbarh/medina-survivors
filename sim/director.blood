@@ -1,15 +1,15 @@
 namespace medina
 
-/// A free point just outside the screen.
-fn World.edge(mut w: World, dist: f32) -> (f32, f32) {
+/// A free point on the edge of the screen. `near`: 1 = just outside, less = closer.
+fn World.edge(mut w: World, near: f32) -> (f32, f32) {
     let lim = ARENA - 1.5
     let x: f32 = 0.0
     let y: f32 = 0.0
     // Near a wall, half of the circle is outside the town: try again until the point is inside.
     for _try in 0..8 {
         let a = w.rand() * std.f32.TAU
-        x = w.hero.x + std.f32.sin(a) * dist
-        y = w.hero.y + std.f32.cos(a) * dist * 0.8
+        x = w.hero.x + std.f32.sin(a) * w.view_x * near
+        y = w.hero.y + std.f32.cos(a) * w.view_y * near
         if x > - lim && x < lim && y > - lim && y < lim { return (x, y) }
     }
     (std.f32.clamp(x, - lim, lim), std.f32.clamp(y, - lim, lim))
@@ -24,7 +24,7 @@ fn World.count(w: World, kind: u32) -> u32 {
 }
 
 fn World.spawn_group(mut w: World, kind: u32, n: u64) {
-    let (x, y) = w.edge(19.0)
+    let (x, y) = w.edge(1.0)
     for _i in 0..n {
         let ox = w.between(-1.8, 1.8)
         let oy = w.between(-1.8, 1.8)
@@ -33,7 +33,7 @@ fn World.spawn_group(mut w: World, kind: u32, n: u64) {
 }
 
 fn World.boss(mut w: World, kind: u32, boost: f32) {
-    let (x, y) = w.edge(15.0)
+    let (x, y) = w.edge(0.8)
     w.add_foe(kind, x, y, boost)
     w.emit(E_BOSS, x, y, 0.0, 0.0, kind)
 }
@@ -68,7 +68,7 @@ pub fn World.direct(mut w: World, dt: f32) {
                 n -= pack
             }
             if t > 45.0 && w.rand() < 0.035 + t * 0.0002 {
-                let (x, y) = w.edge(19.0)
+                let (x, y) = w.edge(1.0)
                 w.add_foe(CAT, x, y, 9.0)
             }
         }
@@ -107,8 +107,8 @@ pub fn World.cat_ring(mut w: World, n: u64) {
     let lim = ARENA - 1.0
     for i in 0..n {
         let a = i.to_f32() / n.to_f32() * std.f32.TAU
-        let x = std.f32.clamp(w.hero.x + std.f32.sin(a) * 15.5, - lim, lim)
-        let y = std.f32.clamp(w.hero.y + std.f32.cos(a) * 13.0, - lim, lim)
+        let x = std.f32.clamp(w.hero.x + std.f32.sin(a) * w.view_x * 0.82, - lim, lim)
+        let y = std.f32.clamp(w.hero.y + std.f32.cos(a) * w.view_y * 0.86, - lim, lim)
         w.add_foe(CAT, x, y, 1.0)
     }
 }
