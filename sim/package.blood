@@ -1,0 +1,6 @@
+Package {
+    name: "medina"
+    ffi: Ffi {
+        symbols: ["world_size", "game_init", "game_tick", "game_pick", "game_debug"]
+    }
+}

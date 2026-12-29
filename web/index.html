@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Medina Survivors</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M8 24 11 7h10l3 17z' fill='%23d8262f'/><path d='M16 7q8 1 9 11' stroke='%23ffcf4a' stroke-width='2' fill='none'/></svg>">
+<link rel="preload" href="vendor/lemonada/lemonada-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="bubbles"></div>
+<div id="hud" class="off">
+  <div id="xp"><i></i><b></b></div>
+  <div id="level">1</div>
+  <div id="clock"><svg viewBox="0 0 200 74"><path class="track" d="M14 66A86 58 0 0 1 186 66"/><path class="run" d="M14 66A86 58 0 0 1 186 66" pathLength="100"/><g class="orb"><circle r="10"/></g></svg><span>0:00</span></div>
+  <div id="kills"><svg viewBox="0 0 24 24"><path d="M4 21V9L6 3l4 4h4l4-4 2 6v12q-8 3-16 0z"/></svg><span>0</span></div>
+  <div id="boss"><em></em><div><i></i><u></u></div></div>
+  <div id="health"><svg viewBox="0 0 24 24"><path d="M12 21C-4 10 5 1 12 7c7-6 16 3 0 14z"/></svg><div><u></u><i></i><span></span></div><div id="hands"></div></div>
+  <div id="bag"></div>
+</div>
+<div id="toast"></div>
+<div id="cards"><h2><span></span></h2><div class="row"></div><p>Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, or move with <kbd>←</kbd> <kbd>→</kbd> and press <kbd>Enter</kbd></p></div>
+<div id="title">
+  <div class="logo"><small>مدينة</small><h1><span>Medina</span><span>Survivors</span></h1><p>Stay alive until the rooster crows.</p></div>
+  <button id="start">Enter the night</button>
+  <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> or arrows: move</span><span><kbd>P</kbd> pause</span><span><kbd>M</kbd> sound</span></div>
+</div>
+<div id="pause"><h2>Mint tea break</h2><button>Back to the street</button></div>
+<div id="end"><h2></h2><p></p><div class="stats"></div><div class="loot"></div><button>One more night</button></div>
+<div id="fail"></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

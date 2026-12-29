@@ -1,0 +1,244 @@
+namespace medina
+
+fn World.throw_shoe(mut w: World, kind: u32, angle: f32, speed: f32, life: f32, dmg: f32, r: f32) {
+    let sx = std.f32.sin(angle)
+    let sy = std.f32.cos(angle)
+    w.add_shot(kind, w.hero.x + sx * 0.4, w.hero.y + sy * 0.4, sx * speed, sy * speed, life, dmg, r)
+}
+
+pub fn World.tick_weapons(mut w: World, dt: f32) {
+    let h = w.hero
+    w.cd_shoe -= dt
+    w.cd_tea -= dt
+    w.cd_oil -= dt
+    w.cd_mum -= dt
+    w.cd_nail -= dt
+    w.cd_goat -= dt
+    let shoe = w.lvf(A_SHOE)
+    let target = w.nearest(h.x, h.y, 13.0, 0)
+    let aim = h.face
+    if target != MAX_FOES {
+        let f = w.foes[target]
+        // Leads the target a little.
+        aim = std.f32.atan2(f.x + f.vx * 0.12 - h.x, f.y + f.vy * 0.12 - h.y)
+    }
+    if w.lv(A_FURY) > 0 {
+        if w.cd_shoe <= 0.0 && target != MAX_FOES {
+            w.cd_shoe = 0.42
+            for i in 0..3 {
+                let a = aim + (i.to_f32() - 1.0) * 0.55
+                w.throw_shoe(FURY, a, 17.0, 1.7, 34.0, 0.85)
+            }
+            w.emit(E_THROW, h.x, h.y, aim, 1.0, FURY)
+        }
+    } else if shoe > 0.0 && w.cd_shoe <= 0.0 && target != MAX_FOES {
+        w.cd_shoe = 0.98 - 0.08 * shoe
+        let n: u64 = if shoe >= 5.0 { 3 } else if shoe >= 3.0 { 2 } else { 1 }
+        for i in 0..n {
+            let a = aim + (i.to_f32() - (n.to_f32() - 1.0) * 0.5) * 0.42
+            w.throw_shoe(SHOE, a, 19.0, 0.36 + 0.02 * shoe, 9.0 + 3.0 * shoe, 0.5 + 0.05 * shoe)
+        }
+        w.emit(E_THROW, h.x, h.y, aim, 0.0, SHOE)
+    }
+    let mum = w.lvf(A_MUM)
+    if mum > 0.0 && w.cd_mum <= 0.0 && target != MAX_FOES {
+        w.cd_mum = 1.9 - 0.25 * mum
+        let a = w.rand() * std.f32.TAU
+        w.throw_shoe(MUM, a, 12.0, 2.4, 10.0 + 4.0 * mum, 0.5)
+        w.emit(E_THROW, h.x, h.y, a, 0.0, MUM)
+    }
+    let tea = w.lvf(A_TEA)
+    if tea > 0.0 && w.cd_tea <= 0.0 {
+        let grand = w.lv(A_WEDDING) > 0
+        let r = if grand { 5.6 } else { 2.5 + 0.32 * tea }
+        let dmg = if grand { 58.0 } else { 11.0 + 6.0 * tea }
+        w.cd_tea = if grand { 1.6 } else { 3.1 - 0.25 * tea }
+        w.add_zone(Z_TEA, h.x, h.y, r, 0.95, dmg, h.face - 1.2, 0.0)
+        w.emit(E_TEA, h.x, h.y, r, (if grand { 1.0 } else { 0.0 }), 0)
+        if grand { w.heal(1.5) }
+    }
+    let oil = w.lvf(A_OIL)
+    if oil > 0.0 && w.cd_oil <= 0.0 {
+        w.cd_oil = 2.5 - 0.22 * oil
+        w.add_zone(Z_OIL, h.x, h.y, 1.35 + 0.16 * oil, 4.0 + 0.4 * oil, 11.0 + 6.0 * oil, w.rand() * 6.0, 0.0)
+    }
+    if w.lv(A_GOATS) > 0 && w.cd_goat <= 0.0 {
+        w.cd_goat = 3.4
+        w.stampede(aim)
+    }
+    let nail = w.lvf(A_NAIL)
+    if nail > 0.0 && w.cd_nail <= 0.0 {
+        w.cd_nail = 3.6 - 0.4 * nail
+        let a = w.rand() * std.f32.TAU
+        let d = w.between(1.0, 3.5)
+        let x = h.x + std.f32.sin(a) * d
+        let y = h.y + std.f32.cos(a) * d
+        w.add_zone(Z_NAIL, x, y, 2.0 + 0.2 * nail, 14.0, 20.0 + 9.0 * nail, 0.0, 0.0)
+    }
+    w.spin_lids(dt)
+}
+
+/// Seven goats that saw the argan tree first.
+fn World.stampede(mut w: World, aim: f32) {
+    let sx = std.f32.sin(aim)
+    let sy = std.f32.cos(aim)
+    for i in 0..7 {
+        let side = (i.to_f32() - 3.0) * 1.35 + w.between(-0.4, 0.4)
+        let back = 15.0 + w.between(0.0, 4.0)
+        let x = w.hero.x - sx * back + sy * side
+        let y = w.hero.y - sy * back - sx * side
+        w.add_shot(GOAT, x, y, sx * 15.0, sy * 15.0, 2.6, 46.0, 0.85)
+    }
+    w.emit(E_GOATS, w.hero.x, w.hero.y, aim, 0.0, 0)
+}
+
+/// The tagine lids orbit the hero, hit what they touch and stop hostile shots.
+fn World.spin_lids(mut w: World, dt: f32) {
+    let lid = w.lvf(A_LID)
+    if lid <= 0.0 { return }
+    let grand = w.lv(A_COUSCOUS) > 0
+    let n: u32 = if grand { 5 } else if lid >= 5.0 { 4 } else if lid >= 3.0 { 3 } else { 2 }
+    let orbit = if grand { 3.7 } else { 2.0 + 0.12 * lid }
+    let size: f32 = if grand { 1.15 } else { 0.72 }
+    let dmg = if grand { 42.0 } else { 7.0 + 3.5 * lid }
+    let speed: f32 = if grand { 3.4 } else { 3.6 }
+    w.hero.lid_angle = std.f32.rem_euclid(w.hero.lid_angle + dt * speed, std.f32.TAU)
+    w.hero.lid_count = n
+    w.hero.lid_radius = orbit
+    for i in 0..n.to_u64() {
+        let a = w.hero.lid_angle + i.to_f32() / n.to_f32() * std.f32.TAU
+        let x = w.hero.x + std.f32.sin(a) * orbit
+        let y = w.hero.y + std.f32.cos(a) * orbit
+        for j in 0..w.n_foes.to_u64() {
+            let dx = w.foes[j].x - x
+            let dy = w.foes[j].y - y
+            let reach = size + w.foes[j].r
+            if w.foes[j].lid_cd <= 0.0 && dx * dx + dy * dy < reach * reach {
+                w.foes[j].lid_cd = 0.38
+                w.strike(j, dmg, w.foes[j].x - w.hero.x, w.foes[j].y - w.hero.y, 13.0)
+            }
+        }
+        for j in 0..w.n_shots.to_u64() {
+            let s = w.shots[j]
+            if s.kind == COBRA || s.kind == ORB {
+                let dx = s.x - x
+                let dy = s.y - y
+                if dx * dx + dy * dy < (size + 0.45) * (size + 0.45) {
+                    w.shots[j].life = 0.0
+                    w.emit(E_PUFF, s.x, s.y, 0.0, 0.0, 0)
+                }
+            }
+        }
+    }
+}
+
+/// Turns a homing shot towards the nearest enemy it has not just hit.
+fn World.steer(w: World, mut s: Shot, dt: f32, speed: f32, grip: f32) {
+    let i = w.nearest(s.x, s.y, 14.0, s.hits)
+    if i == MAX_FOES { return }
+    let want = std.f32.atan2(w.foes[i].x - s.x, w.foes[i].y - s.y)
+    let a = std.f32.atan2(s.vx, s.vy)
+    a += turn(a, want) * std.f32.min(1.0, dt * grip)
+    s.vx = std.f32.sin(a) * speed
+    s.vy = std.f32.cos(a) * speed
+}
+
+/// Hits every enemy the shot overlaps, once for each pass.
+fn World.sweep_shot(mut w: World, mut s: Shot, push: f32) {
+    // The return leg of a boomerang counts as a new pass.
+    let pass = s.uid * 2 + (if s.state == 1 { 1 } else { 0 })
+    for j in 0..w.n_foes.to_u64() {
+        let dx = w.foes[j].x - s.x
+        let dy = w.foes[j].y - s.y
+        let reach = s.r + w.foes[j].r
+        if dx * dx + dy * dy < reach * reach && w.foes[j].last_hit != pass && w.foes[j].shoe_cd <= 0.0 {
+            w.foes[j].last_hit = pass
+            w.foes[j].shoe_cd = 0.07
+            s.hits = w.foes[j].uid
+            w.strike(j, s.dmg, s.vx + dx * 4.0, s.vy + dy * 4.0, push)
+        }
+    }
+}
+
+fn World.land(mut w: World, s: Shot) {
+    if s.kind == CARPET {
+        w.add_zone(Z_CARPET, s.tx, s.ty, 1.15, 5.5, 0.0, w.rand() * 6.0, 0.0)
+        w.emit(E_LAND, s.tx, s.ty, 0.0, 0.0, 0)
+        if length(w.hero.x - s.tx, w.hero.y - s.ty) < 1.3 {
+            w.hurt_hero(6.0, w.hero.x - s.tx, w.hero.y - s.ty)
+        }
+    }
+    if s.kind == BOTTLE {
+        w.add_zone(Z_SMOKE, s.tx, s.ty, 3.3, 6.0, 0.0, w.rand() * 6.0, 0.0)
+        w.emit(E_SMOKE, s.tx, s.ty, 3.3, 0.0, 0)
+    }
+}
+
+pub fn World.tick_shots(mut w: World, dt: f32) {
+    let i: u64 = 0
+    while i < w.n_shots.to_u64() {
+        let s = w.shots[i]
+        s.t += dt
+        s.spin += dt * 21.0
+        let gone = false
+        if s.kind == SHOE {
+            if s.state == 0 {
+                let drag = std.f32.max(0.0, 1.0 - dt * 2.2)
+                s.vx *= drag
+                s.vy *= drag
+                if s.t > s.life { s.state = 1 }
+            } else {
+                let dx = w.hero.x - s.x
+                let dy = w.hero.y - s.y
+                let d = std.f32.max(0.001, length(dx, dy))
+                let v = std.f32.min(30.0, 6.0 + (s.t - s.life) * 48.0)
+                let k = std.f32.min(1.0, dt * 13.0)
+                s.vx += (dx / d * v - s.vx) * k
+                s.vy += (dy / d * v - s.vy) * k
+                if d < 0.7 {
+                    gone = true
+                    w.emit(E_CATCH, s.x, s.y, 0.0, 0.0, 0)
+                }
+            }
+            if s.t > 4.0 { gone = true }
+            w.sweep_shot(mut s, 9.0)
+        } else if s.kind == MUM || s.kind == FURY {
+            if s.kind == MUM { w.steer(mut s, dt, 15.0, 9.0) } else { w.steer(mut s, dt, 19.0, 6.0) }
+            w.sweep_shot(mut s, (if s.kind == MUM { 6.0 } else { 10.0 }))
+            if s.t > s.life { gone = true }
+        } else if s.kind == GOAT {
+            w.sweep_shot(mut s, 17.0)
+            if s.t > s.life { gone = true }
+        } else if s.kind == CARPET || s.kind == BOTTLE {
+            if s.t >= s.life {
+                gone = true
+                w.land(s)
+            }
+        } else {
+            if s.kind == COBRA && s.t < 1.6 {
+                // The cobra follows a little, then loses interest.
+                let want = std.f32.atan2(w.hero.x - s.x, w.hero.y - s.y)
+                let a = std.f32.atan2(s.vx, s.vy)
+                a += std.f32.clamp(turn(a, want), -1.0, 1.0) * dt * 1.7
+                s.vx = std.f32.sin(a) * 7.0
+                s.vy = std.f32.cos(a) * 7.0
+            }
+            let dx = w.hero.x - s.x
+            let dy = w.hero.y - s.y
+            if s.life <= 0.0 || s.t > s.life {
+                gone = true
+            } else if length(dx, dy) < s.r + 0.34 && w.hurt_hero(s.dmg, s.vx, s.vy) {
+                gone = true
+            }
+        }
+        s.x += s.vx * dt
+        s.y += s.vy * dt
+        if gone {
+            w.n_shots -= 1
+            w.shots[i] = w.shots[w.n_shots.to_u64()]
+        } else {
+            w.shots[i] = s
+            i += 1
+        }
+    }
+}

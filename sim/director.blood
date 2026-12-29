@@ -1,0 +1,246 @@
+namespace medina
+
+/// A free point just outside the screen.
+fn World.edge(mut w: World, dist: f32) -> (f32, f32) {
+    let lim = ARENA - 1.5
+    let x: f32 = 0.0
+    let y: f32 = 0.0
+    // Near a wall, half of the circle is outside the town: try again until the point is inside.
+    for _try in 0..8 {
+        let a = w.rand() * std.f32.TAU
+        x = w.hero.x + std.f32.sin(a) * dist
+        y = w.hero.y + std.f32.cos(a) * dist * 0.8
+        if x > - lim && x < lim && y > - lim && y < lim { return (x, y) }
+    }
+    (std.f32.clamp(x, - lim, lim), std.f32.clamp(y, - lim, lim))
+}
+
+fn World.count(w: World, kind: u32) -> u32 {
+    let n: u32 = 0
+    for i in 0..w.n_foes.to_u64() {
+        if w.foes[i].kind == kind { n += 1 }
+    }
+    n
+}
+
+fn World.spawn_group(mut w: World, kind: u32, n: u64) {
+    let (x, y) = w.edge(19.0)
+    for _i in 0..n {
+        let ox = w.between(-1.8, 1.8)
+        let oy = w.between(-1.8, 1.8)
+        w.add_foe(kind, x + ox, y + oy, 1.0)
+    }
+}
+
+fn World.boss(mut w: World, kind: u32, boost: f32) {
+    let (x, y) = w.edge(15.0)
+    w.add_foe(kind, x, y, boost)
+    w.emit(E_BOSS, x, y, 0.0, 0.0, kind)
+}
+
+/// Who can turn up at this hour of the night.
+fn World.pick_special(mut w: World) -> u32 {
+    let t = w.time
+    let p = w.rand()
+    if t < 55.0 { return DEALER }
+    if t < 80.0 { return if p < 0.5 { DEALER } else { GUIDE } }
+    if t < 105.0 { return if p < 0.35 { DEALER } else if p < 0.65 { GUIDE } else { MONKEY } }
+    if t < 140.0 { return if p < 0.25 { DEALER } else if p < 0.45 { GUIDE } else if p < 0.65 { MONKEY } else { SELLER } }
+    if p < 0.2 { DEALER } else if p < 0.36 { GUIDE } else if p < 0.52 { MONKEY } else if p < 0.74 { SELLER } else { CHARMER }
+}
+
+fn special_cap(kind: u32) -> u32 {
+    if kind == GUIDE { 3 } else if kind == MONKEY { 3 } else { 6 }
+}
+
+pub fn World.direct(mut w: World, dt: f32) {
+    let t = w.time
+    w.spawn_t -= dt
+    if w.spawn_t <= 0.0 {
+        w.spawn_t = 0.75
+        // Cats each second: about 3 at the start, 50 near dawn.
+        let rate = 3.0 + t * 0.07 + std.f32.max(0.0, t - 130.0) * 0.12
+        let n = (rate * 0.75 + w.rand()).to_u64()
+        if w.n_foes < 520 {
+            while n > 0 {
+                let pack = std.num.min(n, 5)
+                w.spawn_group(CAT, pack)
+                n -= pack
+            }
+            if t > 45.0 && w.rand() < 0.035 + t * 0.0002 {
+                let (x, y) = w.edge(19.0)
+                w.add_foe(CAT, x, y, 9.0)
+            }
+        }
+    }
+    w.special_t -= dt
+    if w.special_t <= 0.0 && t > 22.0 {
+        w.special_t = std.f32.max(1.5, 6.5 - t * 0.016)
+        let kind = w.pick_special()
+        if w.count(kind) < special_cap(kind) { w.spawn_group(kind, 1) }
+    }
+    // Set pieces. `wave` counts the ones already played.
+    let marks: [f32; 8] = [50.0, 95.0, 120.0, 165.0, 205.0, 240.0, 270.0, 300.0]
+    let at = w.wave.to_u64()
+    if at < 8 && t >= marks[at] {
+        w.wave += 1
+        if at == 2 {
+            w.boss(TAXI, 1.0)
+        } else if at == 5 {
+            w.boss(TAXI, 1.1)
+            w.boss(TAXI, 1.1)
+        } else if at == 7 {
+            w.boss(AICHA, 1.0)
+        } else {
+            w.cat_ring(30 + at * 8)
+            w.emit(E_WAVE, w.hero.x, w.hero.y, 0.0, 0.0, w.wave)
+        }
+    }
+    if t >= w.dawn {
+        w.phase = WON
+        w.emit(E_DAWN, w.hero.x, w.hero.y, 0.0, 0.0, 0)
+    }
+}
+
+/// Cats from every side at once.
+pub fn World.cat_ring(mut w: World, n: u64) {
+    let lim = ARENA - 1.0
+    for i in 0..n {
+        let a = i.to_f32() / n.to_f32() * std.f32.TAU
+        let x = std.f32.clamp(w.hero.x + std.f32.sin(a) * 15.5, - lim, lim)
+        let y = std.f32.clamp(w.hero.y + std.f32.cos(a) * 13.0, - lim, lim)
+        w.add_foe(CAT, x, y, 1.0)
+    }
+}
+
+pub fn max_level(id: u32) -> u32 {
+    if id == A_KHAMSA || id == A_KESSA { 3 } else if id >= A_FURY { 1 } else if id == A_INCHALLAH { 99 } else { 5 }
+}
+
+/// The evolution a weapon can become now, if its partner is in the bag.
+fn World.evolution_ready(w: World, evo: u32) -> bool {
+    let weapon = evo - A_FURY
+    let partner = if evo == A_FURY { A_RAS } else if evo == A_WEDDING { A_SELLOU } else if evo == A_COUSCOUS { A_KHAMSA } else { A_DONKEY }
+    w.lv(evo) == 0 && w.lv(weapon) >= 4 && w.lv(partner) >= 1
+}
+
+/// True when this item is the missing half of an evolution.
+fn World.is_missing_partner(w: World, id: u32) -> bool {
+    if w.lv(id) > 0 { return false }
+    (id == A_RAS && w.lv(A_SHOE) >= 3) || (id == A_SELLOU && w.lv(A_TEA) >= 3) || (id == A_KHAMSA && w.lv(A_LID) >= 3) || (id == A_DONKEY && w.lv(A_OIL) >= 3)
+}
+
+fn World.weight(w: World, id: u32) -> f32 {
+    if id >= A_FURY { return if w.evolution_ready(id) { 1000.0 } else { 0.0 } }
+    if w.lv(id) >= max_level(id) { return 0.0 }
+    // An evolved weapon has nothing left to learn.
+    if id <= A_OIL && w.lv(id + A_FURY) > 0 { return 0.0 }
+    if id == A_INCHALLAH { return 0.55 }
+    if id == A_KESSA && w.time < 40.0 { return 0.2 }
+    if w.is_missing_partner(id) { return 2.6 }
+    if id <= A_OIL { return if w.lv(id) > 0 { 2.4 } else { 1.5 } }
+    if w.lv(id) > 0 { 1.15 } else { 1.0 }
+}
+
+pub fn World.offer(mut w: World) {
+    w.n_choices = 0
+    let want: u64 = if w.rand() < 0.12 * w.lvf(A_BARAKA) { 4 } else { 3 }
+    for slot in 0..want {
+        let total: f32 = 0.0
+        for id in 0..18 {
+            if !w.offered(id.to_u32()) { total += w.weight(id.to_u32()) }
+        }
+        if total <= 0.0 { return }
+        let p = w.rand() * total
+        let chosen: u32 = A_INCHALLAH
+        for id in 0..18 {
+            if !w.offered(id.to_u32()) {
+                let g = w.weight(id.to_u32())
+                if g > 0.0 && p >= 0.0 {
+                    chosen = id.to_u32()
+                }
+                p -= g
+            }
+        }
+        if w.offered(chosen) { return }
+        w.choices[slot] = chosen
+        w.n_choices += 1
+    }
+}
+
+fn World.offered(w: World, id: u32) -> bool {
+    for i in 0..w.n_choices.to_u64() {
+        if w.choices[i] == id { return true }
+    }
+    false
+}
+
+pub fn World.check_level(mut w: World) {
+    if w.phase != PLAY || w.xp < w.xp_next { return }
+    w.xp -= w.xp_next
+    w.level += 1
+    let l = w.level
+    w.xp_next = 4 + l * 5 + l * l * 7 / 10
+    w.offer()
+    w.phase = CHOOSE
+    w.emit(E_LEVEL, w.hero.x, w.hero.y, 0.0, 0.0, l)
+}
+
+pub fn World.take(mut w: World, id: u32) {
+    w.levels[id.to_u64()] += 1
+    w.emit(E_PICK, w.hero.x, w.hero.y, 0.0, 0.0, id)
+    if id == A_SELLOU {
+        w.hero.max_hp += 22.0
+        w.heal(40.0)
+    }
+    if id == A_KHAMSA { w.hero.khamsa += 1 }
+    if id == A_KESSA {
+        w.hero.smoke = 0.0
+        w.hero.slow = 0.0
+    }
+    if id == A_BARAKA { w.hero.magnet += 0.5 }
+    if id == A_TEA || id == A_WEDDING { w.cd_tea = 0.15 }
+    if id == A_OIL { w.cd_oil = 0.15 }
+    if id == A_MUM { w.cd_mum = 0.15 }
+    if id == A_NAIL { w.cd_nail = 0.15 }
+    if id == A_GOATS { w.cd_goat = 0.4 }
+    if id == A_FURY { w.cd_shoe = 0.1 }
+    if id == A_INCHALLAH {
+        w.luck_kind = 1 + w.roll() % 7
+        // Now... or later. Nobody knows.
+        w.luck_t = if w.rand() < 0.5 { 0.5 } else { w.between(6.0, 22.0) }
+        if w.luck_t > 1.0 { w.emit(E_LUCK, w.hero.x, w.hero.y, 0.0, 0.0, 0) }
+    }
+}
+
+pub fn World.tick_luck(mut w: World, dt: f32) {
+    if w.luck_kind == 0 { return }
+    w.luck_t -= dt
+    if w.luck_t > 0.0 { return }
+    let k = w.luck_kind
+    w.luck_kind = 0
+    w.emit(E_LUCK, w.hero.x, w.hero.y, 0.0, 0.0, k)
+    if k == 1 {
+        w.heal(999.0)
+    } else if k == 2 {
+        w.pull_gems()
+    } else if k == 3 {
+        for i in 0..w.n_foes.to_u64() {
+            let dx = w.foes[i].x - w.hero.x
+            let dy = w.foes[i].y - w.hero.y
+            if length(dx, dy) < 17.0 { w.strike(i, 160.0, dx, dy, 24.0) }
+        }
+    } else if k == 4 {
+        w.hero.power_t = 15.0
+    } else if k == 5 {
+        w.hero.rush_t = 12.0
+    } else if k == 6 {
+        for _i in 0..30 {
+            let ox = w.between(-6.0, 6.0)
+            let oy = w.between(-6.0, 6.0)
+            w.add_gem(G_GEM, w.hero.x + ox, w.hero.y + oy, 3)
+        }
+    } else {
+        w.cat_ring(34)
+    }
+}

@@ -1,0 +1,264 @@
+namespace medina
+
+/// Damages the hero. False when the hit did nothing (just hit, or blocked).
+pub fn World.hurt_hero(mut w: World, dmg: f32, dx: f32, dy: f32) -> bool {
+    if w.hero.iframe > 0.0 { return false }
+    let d = std.f32.max(0.001, length(dx, dy))
+    w.hero.squash = 1.0
+    if w.hero.khamsa > 0 {
+        w.hero.khamsa -= 1
+        w.hero.iframe = 1.0
+        w.emit(E_BLOCK, w.hero.x, w.hero.y, 0.0, 0.0, 0)
+        w.shove(4.5, 17.0)
+        return true
+    }
+    w.hero.hp -= dmg
+    w.hero.iframe = 0.55
+    w.hero.vx += dx / d * 9.0
+    w.hero.vy += dy / d * 9.0
+    w.emit(E_HURT, w.hero.x, w.hero.y, dmg, 0.0, 0)
+    if w.hero.hp <= 0.0 {
+        w.hero.hp = 0.0
+        w.phase = DEAD
+        w.emit(E_DEAD, w.hero.x, w.hero.y, 0.0, 0.0, 0)
+    }
+    true
+}
+
+/// Pushes every enemy near the hero away.
+pub fn World.shove(mut w: World, range: f32, push: f32) {
+    for i in 0..w.n_foes.to_u64() {
+        let dx = w.foes[i].x - w.hero.x
+        let dy = w.foes[i].y - w.hero.y
+        let d = length(dx, dy)
+        if d < range && d > 0.001 && !is_boss(w.foes[i].kind) {
+            w.foes[i].kx += dx / d * push
+            w.foes[i].ky += dy / d * push
+            w.foes[i].squash = 1.0
+        }
+    }
+}
+
+pub fn World.heal(mut w: World, amount: f32) {
+    w.hero.hp = std.f32.min(w.hero.max_hp, w.hero.hp + amount)
+}
+
+/// How much the kessa glove leaves of slows and smoke: 1 = all, 0 = nothing.
+fn World.grime(w: World) -> f32 {
+    std.f32.max(0.0, 1.0 - 0.4 * w.lvf(A_KESSA))
+}
+
+pub fn World.tick_hero(mut w: World, dt: f32, ix: f32, iy: f32) {
+    let h = w.hero
+    let len = length(ix, iy)
+    let gx: f32 = 0.0
+    let gy: f32 = 0.0
+    if len > 0.01 {
+        gx = ix / len
+        gy = iy / len
+    }
+    // Smoke: the direction you ask for is not quite the one you get.
+    if h.smoke > 0.0 {
+        let wobble = std.f32.sin(w.time * 3.1) * 1.15 * std.f32.min(1.0, h.smoke * 2.0)
+        let c = std.f32.cos(wobble)
+        let s = std.f32.sin(wobble)
+        let rx = gx * c - gy * s
+        gy = gx * s + gy * c
+        gx = rx
+    }
+    let speed = 6.1 * (1.0 + 0.09 * w.lvf(A_DONKEY)) * (1.0 - h.slow)
+    if h.rush_t > 0.0 { speed *= 1.55 }
+    let k = std.f32.min(1.0, dt * 24.0)
+    h.vx += (gx * speed - h.vx) * k
+    h.vy += (gy * speed - h.vy) * k
+    h.x += h.vx * dt
+    h.y += h.vy * dt
+    if len > 0.01 {
+        h.face += turn(h.face, std.f32.atan2(gx, gy)) * std.f32.min(1.0, dt * 20.0)
+    }
+    h.phase += length(h.vx, h.vy) * dt
+    h.iframe = approach(h.iframe, dt)
+    h.squash = approach(h.squash, dt * 5.0)
+    h.smoke = approach(h.smoke, dt)
+    h.rush_t = approach(h.rush_t, dt)
+    h.power_t = approach(h.power_t, dt)
+    h.slow = approach(h.slow, dt * 1.6)
+    h.pull = approach(h.pull, dt)
+    let regen = 0.55 * w.lvf(A_HIGH_TEA)
+    h.hp = std.f32.min(h.max_hp, h.hp + regen * dt)
+    let charges = w.lv(A_KHAMSA)
+    if h.khamsa < charges {
+        h.khamsa_t += dt
+        if h.khamsa_t > 24.0 - 4.0 * charges.to_f32() {
+            h.khamsa_t = 0.0
+            h.khamsa += 1
+        }
+    }
+    w.clip(mut h.x, mut h.y, 0.42, false)
+    // Rolled carpets block the way.
+    for i in 0..w.n_zones.to_u64() {
+        let z = w.zones[i]
+        if z.kind == Z_CARPET {
+            let dx = h.x - z.x
+            let dy = h.y - z.y
+            let d = std.f32.max(0.001, length(dx, dy))
+            if d < z.r + 0.4 {
+                h.x = z.x + dx / d * (z.r + 0.4)
+                h.y = z.y + dy / d * (z.r + 0.4)
+            }
+        }
+    }
+    w.hero = h
+}
+
+pub fn World.tick_gems(mut w: World, dt: f32) {
+    let hx = w.hero.x
+    let hy = w.hero.y
+    let reach = w.hero.magnet + 0.35 * w.lvf(A_BARAKA)
+    let i: u64 = 0
+    while i < w.n_gems.to_u64() {
+        let g = w.gems[i]
+        g.t += dt
+        let dx = hx - g.x
+        let dy = hy - g.y
+        let d = std.f32.max(0.001, length(dx, dy))
+        if g.state == 0 {
+            let drag = std.f32.max(0.0, 1.0 - dt * 6.0)
+            g.vx *= drag
+            g.vy *= drag
+            if d < reach && g.t > 0.25 {
+                g.state = 1
+                // A small hop away first: the pull then feels like a snap.
+                g.vx = - dx / d * 5.0
+                g.vy = - dy / d * 5.0
+                g.t = 1.0
+            }
+        } else {
+            let v = 8.0 + (g.t - 1.0) * 42.0
+            let k = std.f32.min(1.0, dt * 11.0)
+            g.vx += (dx / d * v - g.vx) * k
+            g.vy += (dy / d * v - g.vy) * k
+        }
+        g.x += g.vx * dt
+        g.y += g.vy * dt
+        w.gems[i] = g
+        if g.state == 1 && d < 0.65 {
+            if g.kind == G_GEM {
+                w.xp += g.value
+                w.emit(E_GEM, g.x, g.y, g.value.to_f32(), 0.0, 0)
+            } else if g.kind == G_ORANGE {
+                w.heal(30.0)
+                w.emit(E_HEAL, g.x, g.y, 30.0, 0.0, 0)
+            } else {
+                w.pull_gems()
+                w.emit(E_MAGNET, g.x, g.y, 0.0, 0.0, 0)
+            }
+            w.n_gems -= 1
+            w.gems[i] = w.gems[w.n_gems.to_u64()]
+        } else {
+            i += 1
+        }
+    }
+}
+
+pub fn World.pull_gems(mut w: World) {
+    for i in 0..w.n_gems.to_u64() {
+        w.gems[i].state = 1
+        w.gems[i].t = 1.0
+    }
+}
+
+pub fn World.tick_zones(mut w: World, dt: f32) {
+    let i: u64 = 0
+    while i < w.n_zones.to_u64() {
+        let z = w.zones[i]
+        z.t += dt
+        if z.t >= z.life {
+            w.n_zones -= 1
+            w.zones[i] = w.zones[w.n_zones.to_u64()]
+            continue
+        }
+        w.zones[i] = z
+        if z.kind == Z_TEA {
+            w.pour(i)
+        } else if z.kind == Z_OIL || z.kind == Z_STEAM {
+            w.soak(z, dt)
+        } else if z.kind == Z_SMOKE {
+            let dx = w.hero.x - z.x
+            let dy = w.hero.y - z.y
+            if dx * dx + dy * dy < z.r * z.r && w.grime() > 0.0 {
+                w.hero.smoke = std.f32.max(w.hero.smoke, 0.9 * w.grime())
+                w.hero.slow = std.f32.max(w.hero.slow, 0.22 * w.grime())
+            }
+        } else if z.kind == Z_NAIL {
+            w.spring(i)
+        } else if z.kind == Z_CHARM {
+            let dx = z.x - w.hero.x
+            let dy = z.y - w.hero.y
+            let d = length(dx, dy)
+            if d < z.r && d > 1.0 {
+                w.hero.x += dx / d * 3.6 * w.grime() * dt
+                w.hero.y += dy / d * 3.6 * w.grime() * dt
+                w.hero.pull = 0.2
+            }
+        }
+        i += 1
+    }
+}
+
+/// Mint tea: a full circle poured around the hero. The stream hits what it passes over.
+fn World.pour(mut w: World, i: u64) {
+    w.zones[i].x = w.hero.x
+    w.zones[i].y = w.hero.y
+    let z = w.zones[i]
+    let before = z.b
+    let sweep = std.f32.min(1.0, z.t / 0.42) * std.f32.TAU
+    w.zones[i].b = sweep
+    if before >= std.f32.TAU { return }
+    for j in 0..w.n_foes.to_u64() {
+        let dx = w.foes[j].x - z.x
+        let dy = w.foes[j].y - z.y
+        let d = length(dx, dy)
+        if d < z.r + w.foes[j].r {
+            let a = std.f32.rem_euclid(std.f32.atan2(dx, dy) - z.a, std.f32.TAU)
+            if a >= before && a < sweep { w.strike(j, z.dmg, dx, dy, 11.0) }
+        }
+    }
+}
+
+/// Argan oil: enemies spin on it. Steam from the couscoussier uses the same rule without the spin.
+fn World.soak(mut w: World, z: Zone, dt: f32) {
+    // One hit every 0.3 s for each puddle.
+    let beat = (z.t / 0.3).to_u32() != ((z.t - dt) / 0.3).to_u32()
+    for j in 0..w.n_foes.to_u64() {
+        let dx = w.foes[j].x - z.x
+        let dy = w.foes[j].y - z.y
+        let reach = z.r + w.foes[j].r * 0.5
+        if dx * dx + dy * dy < reach * reach {
+            if z.kind == Z_OIL && !is_boss(w.foes[j].kind) {
+                if w.foes[j].slip <= 0.0 { w.emit(E_SLIP, w.foes[j].x, w.foes[j].y, 0.0, 0.0, 0) }
+                w.foes[j].slip = 0.45
+            }
+            if beat { w.strike(j, z.dmg * 0.3, dx, dy, 0.6) }
+        }
+    }
+}
+
+/// Jeha's nail: waits, then pins everything around it.
+fn World.spring(mut w: World, i: u64) {
+    let z = w.zones[i]
+    if z.t < 0.3 || z.a > 0.0 { return }
+    let n = w.nearest(z.x, z.y, 1.0, 0)
+    if n == MAX_FOES { return }
+    w.zones[i].a = 1.0
+    w.zones[i].life = z.t + 0.5
+    w.emit(E_NAIL, z.x, z.y, z.r, 0.0, 0)
+    for j in 0..w.n_foes.to_u64() {
+        let dx = w.foes[j].x - z.x
+        let dy = w.foes[j].y - z.y
+        if dx * dx + dy * dy < z.r * z.r {
+            if !is_boss(w.foes[j].kind) { w.foes[j].root = 1.8 }
+            w.strike(j, z.dmg, dx, dy, 3.0)
+        }
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "medina-survivors",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs --open",
+    "build": "node tools/build.mjs",
+    "bot": "node tools/bot.mjs"
+  }
+}

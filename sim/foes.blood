@@ -1,0 +1,540 @@
+namespace medina
+
+pub fn World.add_foe(mut w: World, kind: u32, x: f32, y: f32, boost: f32) -> u64 {
+    let n = w.n_foes.to_u64()
+    if n >= MAX_FOES { return MAX_FOES }
+    let tough = 1.0 + w.time / 85.0
+    let hp: f32 = 9.0
+    let speed: f32 = 3.5
+    let r: f32 = 0.42
+    if kind == CAT { speed = w.between(3.4, 4.7) + w.time * 0.0042 }
+    if kind == GUIDE {
+        hp = 34.0
+        speed = 4.3
+        r = 0.5
+    }
+    if kind == SELLER {
+        hp = 44.0
+        speed = 2.7
+        r = 0.55
+    }
+    if kind == CHARMER {
+        hp = 36.0
+        speed = 2.5
+        r = 0.55
+    }
+    if kind == MONKEY {
+        hp = 22.0
+        speed = 6.0
+        r = 0.42
+    }
+    if kind == DEALER {
+        hp = 30.0
+        speed = 3.1
+        r = 0.5
+    }
+    if kind == TAXI {
+        hp = 620.0
+        speed = 0.0
+        r = 1.5
+    }
+    if kind == AICHA {
+        hp = 2100.0
+        speed = 2.7
+        r = 0.9
+    }
+    hp *= tough * boost
+    let scale: f32 = 1.0
+    if boost > 1.0 && kind == CAT {
+        scale = 1.9
+        r = 0.8
+        speed *= 0.72
+    }
+    let uid = w.next_uid()
+    let face = std.f32.atan2(w.hero.x - x, w.hero.y - y)
+    let phase = w.rand() * 6.0
+    let timer = w.between(0.8, 2.2)
+    w.foes[n] = Foe {
+        x: x, y: y, vx: 0.0, vy: 0.0, kx: 0.0, ky: 0.0, hp: hp, max_hp: hp
+        face: face, phase: phase, flash: 0.0, squash: 0.0, scale: scale, r: r, speed: speed
+        timer: timer, slip: 0.0, root: 0.0, age: 0.0, shoe_cd: 0.0, lid_cd: 0.0
+        kind: kind, state: 0, uid: uid, last_hit: 0, carry: 0
+    }
+    w.n_foes += 1
+    n
+}
+
+pub fn is_boss(kind: u32) -> bool { kind >= TAXI }
+
+/// Hits one enemy. Death is handled later, by the enemy sweep, so indexes stay valid.
+pub fn World.strike(mut w: World, i: u64, damage: f32, dx: f32, dy: f32, push: f32) {
+    let f = w.foes[i]
+    if f.hp <= 0.0 { return }
+    let dmg = damage * (1.0 + 0.22 * w.lvf(A_RAS))
+    if w.hero.power_t > 0.0 { dmg *= 2.0 }
+    let crit: f32 = 0.0
+    if w.rand() < 0.05 + 0.05 * w.lvf(A_BARAKA) {
+        crit = 1.0
+        dmg *= 2.0
+    }
+    dmg *= w.between(0.9, 1.1)
+    if f.kind == TAXI && f.state == 3 { dmg *= 1.5 }
+    f.hp -= dmg
+    f.flash = 1.0
+    f.squash = 1.0
+    let d = std.f32.max(0.001, length(dx, dy))
+    let weight: f32 = 1.0
+    if f.scale > 1.5 { weight = 0.4 }
+    if is_boss(f.kind) { weight = 0.0 }
+    f.kx += dx / d * push * weight
+    f.ky += dy / d * push * weight
+    w.foes[i] = f
+    w.emit(E_HIT, f.x, f.y, dmg, crit, f.kind)
+}
+
+/// Nearest living enemy to a point, or MAX_FOES when there is none in range.
+pub fn World.nearest(w: World, x: f32, y: f32, range: f32, skip: u32) -> u64 {
+    let best = MAX_FOES
+    let best_d = range * range
+    for i in 0..w.n_foes.to_u64() {
+        let dx = w.foes[i].x - x
+        let dy = w.foes[i].y - y
+        let d = dx * dx + dy * dy
+        if d < best_d && w.foes[i].hp > 0.0 && w.foes[i].uid != skip {
+            best_d = d
+            best = i
+        }
+    }
+    best
+}
+
+fn cell(v: f32) -> u64 {
+    std.f32.clamp((v + 64.0) * 0.5, 0.0, 63.0).to_u64()
+}
+
+pub fn World.build_grid(mut w: World) {
+    for c in 0..4096 {
+        w.grid_head[c] = 0
+    }
+    for i in 0..w.n_foes.to_u64() {
+        let c = cell(w.foes[i].y) * GRID + cell(w.foes[i].x)
+        w.grid_next[i] = w.grid_head[c]
+        w.grid_head[c] = i.to_u32() + 1
+    }
+}
+
+/// Enemies push each other apart, so a swarm flows instead of stacking.
+fn World.separate(mut w: World, dt: f32) {
+    let gain = std.f32.min(1.0, dt * 14.0)
+    for i in 0..w.n_foes.to_u64() {
+        let f = w.foes[i]
+        let cx = cell(f.x)
+        let cy = cell(f.y)
+        let x0 = if cx > 0 { cx - 1 } else { cx }
+        let y0 = if cy > 0 { cy - 1 } else { cy }
+        let x1 = if cx < GRID - 1 { cx + 2 } else { GRID }
+        let y1 = if cy < GRID - 1 { cy + 2 } else { GRID }
+        let mx: f32 = 0.0
+        let my: f32 = 0.0
+        for gy in y0..y1 {
+            for gx in x0..x1 {
+                let at = w.grid_head[gy * GRID + gx]
+                while at != 0 {
+                    let j = at.to_u64() - 1
+                    at = w.grid_next[j]
+                    if j != i {
+                        let dx = f.x - w.foes[j].x
+                        let dy = f.y - w.foes[j].y
+                        let reach = (f.r + w.foes[j].r) * 1.08
+                        let d2 = dx * dx + dy * dy
+                        if d2 < reach * reach && d2 > 0.00001 {
+                            let d = d2.sqrt()
+                            let share = if is_boss(w.foes[j].kind) { 0.9 } else { 0.42 }
+                            mx += dx / d * (reach - d) * share
+                            my += dy / d * (reach - d) * share
+                        }
+                    }
+                }
+            }
+        }
+        if !is_boss(f.kind) {
+            w.foes[i].x += std.f32.clamp(mx * gain, -0.3, 0.3)
+            w.foes[i].y += std.f32.clamp(my * gain, -0.3, 0.3)
+        }
+    }
+}
+
+fn World.say(mut w: World, f: Foe) {
+    w.emit(E_SAY, f.x, f.y, f.kind.to_f32(), 0.0, f.uid)
+}
+
+/// Aims at a point `keep` metres from the hero: walks in when far, backs off when near.
+fn keep_away(d: f32, keep: f32) -> f32 {
+    if d > keep + 1.0 { 1.0 } else if d < keep - 1.5 { -0.8 } else { 0.0 }
+}
+
+fn World.nearest_gem(w: World, x: f32, y: f32) -> u64 {
+    let best = MAX_GEMS
+    let best_d: f32 = 900.0
+    for i in 0..w.n_gems.to_u64() {
+        if w.gems[i].kind == G_GEM && w.gems[i].state == 0 {
+            let dx = w.gems[i].x - x
+            let dy = w.gems[i].y - y
+            let d = dx * dx + dy * dy
+            if d < best_d {
+                best_d = d
+                best = i
+            }
+        }
+    }
+    best
+}
+
+fn World.think_monkey(mut w: World, mut f: Foe, dx: f32, dy: f32, d: f32) -> (f32, f32) {
+    if f.state == 0 && (f.carry >= 12 || f.age > 14.0) { f.state = 1 }
+    if f.state == 1 { return (- dx / d * 1.1, - dy / d * 1.1) }
+    let g = w.nearest_gem(f.x, f.y)
+    if g == MAX_GEMS { return (dx / d * 0.7, dy / d * 0.7) }
+    let gx = w.gems[g].x - f.x
+    let gy = w.gems[g].y - f.y
+    let gd = std.f32.max(0.001, length(gx, gy))
+    if gd < 0.7 {
+        if f.carry == 0 { w.say(f) }
+        f.carry += w.gems[g].value
+        f.squash = 0.6
+        w.emit(E_STEAL, f.x, f.y, 0.0, 0.0, f.uid)
+        w.n_gems -= 1
+        w.gems[g] = w.gems[w.n_gems.to_u64()]
+    }
+    (gx / gd, gy / gd)
+}
+
+fn World.think_taxi(mut w: World, mut f: Foe, dt: f32, dx: f32, dy: f32, d: f32) {
+    f.timer -= dt
+    // 0: aims. 1: charges. 2: skids, there are no brakes. 3: crashed.
+    if f.state == 0 {
+        f.face += turn(f.face, std.f32.atan2(dx, dy)) * std.f32.min(1.0, dt * 7.0)
+        f.vx *= 0.9
+        f.vy *= 0.9
+        if f.timer <= 0.0 {
+            f.state = 4
+            f.timer = 0.75
+            f.face = std.f32.atan2(dx, dy)
+            w.add_zone(Z_LINE, f.x, f.y, 1.7, 0.75, 0.0, f.face, 34.0)
+            w.say(f)
+        }
+        return
+    }
+    if f.state == 4 {
+        f.vx = 0.0
+        f.vy = 0.0
+        if f.timer <= 0.0 {
+            f.state = 1
+            f.timer = 1.15
+            w.emit(E_CHARGE, f.x, f.y, f.face, 0.0, f.uid)
+        }
+        return
+    }
+    if f.state == 1 {
+        let v: f32 = 27.0
+        f.vx += (std.f32.sin(f.face) * v - f.vx) * std.f32.min(1.0, dt * 6.0)
+        f.vy += (std.f32.cos(f.face) * v - f.vy) * std.f32.min(1.0, dt * 6.0)
+        if f.timer <= 0.0 {
+            f.state = 2
+            f.timer = 0.9
+        }
+        return
+    }
+    let drag = std.f32.max(0.0, 1.0 - dt * 3.2)
+    f.vx *= drag
+    f.vy *= drag
+    if f.state == 2 { f.face += dt * 5.0 * std.f32.max(0.0, f.timer) }
+    if f.timer <= 0.0 {
+        f.state = 0
+        f.timer = 0.9
+    }
+}
+
+fn World.think_aicha(mut w: World, mut f: Foe, dt: f32, dx: f32, dy: f32, d: f32) -> (f32, f32) {
+    f.timer -= dt
+    let rage: f32 = if f.hp < f.max_hp * 0.5 { 0.65 } else { 1.0 }
+    if f.timer <= 0.0 {
+        f.state = (f.state + 1) % 5
+        f.squash = 0.8
+        if f.state == 1 || f.state == 3 {
+            // A ring of cold fire, with a gap to slip through.
+            let n: u64 = if rage < 1.0 { 22 } else { 16 }
+            let start = w.rand() * std.f32.TAU
+            for i in 0..n {
+                if i > 1 {
+                    let a = start + i.to_f32() / n.to_f32() * std.f32.TAU
+                    w.add_shot(ORB, f.x, f.y, std.f32.sin(a) * 6.2, std.f32.cos(a) * 6.2, 4.2, 14.0, 0.42)
+                }
+            }
+            w.emit(E_ORBS, f.x, f.y, 0.0, 0.0, f.uid)
+            f.timer = 2.3 * rage
+        } else if f.state == 2 {
+            // Vanishes, and comes back ahead of the hero.
+            w.emit(E_PUFF, f.x, f.y, 1.0, 0.0, f.uid)
+            let a = std.f32.atan2(w.hero.vx, w.hero.vy) + w.between(-0.5, 0.5)
+            f.x = std.f32.clamp(w.hero.x + std.f32.sin(a) * 7.5, - ARENA + 2.0, ARENA - 2.0)
+            f.y = std.f32.clamp(w.hero.y + std.f32.cos(a) * 7.5, - ARENA + 2.0, ARENA - 2.0)
+            w.emit(E_PUFF, f.x, f.y, 1.0, 0.0, f.uid)
+            f.timer = 1.5 * rage
+        } else if f.state == 4 {
+            // Her call: the hero is pulled towards her.
+            w.say(f)
+            w.add_zone(Z_CHARM, f.x, f.y, 11.0, 2.4, 0.0, f.uid.to_f32(), 0.0)
+            f.timer = 2.6
+        } else {
+            for i in 0..10 {
+                let a = i.to_f32() / 10.0 * std.f32.TAU
+                w.add_foe(CAT, f.x + std.f32.sin(a) * 2.5, f.y + std.f32.cos(a) * 2.5, 1.0)
+            }
+            w.emit(E_PUFF, f.x, f.y, 2.0, 0.0, f.uid)
+            f.timer = 2.6 * rage
+        }
+    }
+    if f.state == 4 { return (0.0, 0.0) }
+    let go = if d > 2.0 { 1.0 / rage } else { 0.2 }
+    (dx / d * go, dy / d * go)
+}
+
+/// Throws a lobbed object that lands near the hero, a little ahead of the walk.
+fn World.lob(mut w: World, f: Foe, kind: u32, time: f32) {
+    let tx = w.hero.x + w.hero.vx * time * 0.7 + w.between(-0.8, 0.8)
+    let ty = w.hero.y + w.hero.vy * time * 0.7 + w.between(-0.8, 0.8)
+    let n = w.n_shots.to_u64()
+    w.add_shot(kind, f.x, f.y, (tx - f.x) / time, (ty - f.y) / time, time, 0.0, 0.4)
+    if n < MAX_SHOTS {
+        w.shots[n].tx = tx
+        w.shots[n].ty = ty
+    }
+}
+
+/// Chooses the wanted walking direction (length 1 = full speed) and fires special attacks.
+fn World.think(mut w: World, mut f: Foe, dt: f32) -> (f32, f32) {
+    let dx = w.hero.x - f.x
+    let dy = w.hero.y - f.y
+    let d = std.f32.max(0.001, length(dx, dy))
+    let ux = dx / d
+    let uy = dy / d
+    if f.kind == CAT {
+        // A light weave makes the swarm look alive.
+        let sway = std.f32.sin(w.time * 2.3 + f.uid.to_f32()) * std.f32.min(0.5, d * 0.05)
+        return (ux - uy * sway, uy + ux * sway)
+    }
+    if f.kind == MONKEY { return w.think_monkey(mut f, dx, dy, d) }
+    if f.kind == AICHA { return w.think_aicha(mut f, dt, dx, dy, d) }
+    f.timer -= dt
+    if f.kind == GUIDE {
+        if d < 5.0 {
+            w.hero.slow = std.f32.max(w.hero.slow, 0.42 * w.grime())
+            if f.timer <= 0.0 {
+                w.say(f)
+                f.timer = w.between(3.5, 6.0)
+            }
+        }
+        let go = keep_away(d, 2.0)
+        return (ux * go - uy * 0.35, uy * go + ux * 0.35)
+    }
+    if f.kind == SELLER {
+        if f.timer <= 0.0 && d < 13.0 {
+            f.timer = w.between(3.6, 5.2)
+            f.squash = 1.0
+            w.say(f)
+            w.lob(f, CARPET, 0.75)
+        }
+        let go = keep_away(d, 7.5)
+        return (ux * go, uy * go)
+    }
+    if f.kind == CHARMER {
+        if f.timer <= 0.0 && d < 14.0 {
+            f.timer = w.between(2.6, 3.8)
+            f.squash = 1.0
+            w.say(f)
+            w.add_shot(COBRA, f.x + ux * 0.6, f.y + uy * 0.6, ux * 7.0, uy * 7.0, 3.0, 13.0, 0.4)
+        }
+        let go = keep_away(d, 9.0)
+        return (ux * go, uy * go)
+    }
+    // Hash dealer: sidles in, says his line, then leaves you in the fog.
+    if f.timer <= 0.0 && d < 9.5 {
+        f.timer = w.between(5.0, 7.5)
+        f.squash = 1.0
+        w.say(f)
+        w.lob(f, BOTTLE, 0.8)
+    }
+    let go = keep_away(d, 5.5)
+    (ux * go - uy * 0.3, uy * go + ux * 0.3)
+}
+
+fn World.drop_loot(mut w: World, f: Foe) {
+    if f.kind == TAXI {
+        for _i in 0..22 {
+            w.add_gem(G_GEM, f.x, f.y, 5)
+        }
+        w.add_gem(G_ORANGE, f.x, f.y, 1)
+        w.add_gem(G_MAGNET, f.x, f.y, 1)
+        return
+    }
+    if f.kind == AICHA {
+        for _i in 0..40 {
+            w.add_gem(G_GEM, f.x, f.y, 10)
+        }
+        return
+    }
+    let value: u32 = 1
+    if f.kind != CAT { value = 4 }
+    if f.scale > 1.5 { value = 15 }
+    w.add_gem(G_GEM, f.x, f.y, value)
+    if f.carry > 0 { w.add_gem(G_GEM, f.x, f.y, f.carry + 6) }
+    let luck = 1.0 + 0.35 * w.lvf(A_BARAKA)
+    let p = w.rand()
+    if p < 0.007 * luck {
+        w.add_gem(G_ORANGE, f.x, f.y, 1)
+    } else if p < 0.0095 * luck {
+        w.add_gem(G_MAGNET, f.x, f.y, 1)
+    }
+}
+
+fn World.kill(mut w: World, f: Foe) {
+    w.kills += 1
+    w.emit(E_KILL, f.x, f.y, f.kx, f.ky, f.kind + (if f.scale > 1.5 { 100 } else { 0 }))
+    w.drop_loot(f)
+    if f.kind == AICHA {
+        // The night is over a few seconds after she leaves.
+        w.dawn = w.time + 7.0
+    }
+}
+
+/// A taxi with no brakes sends the cats flying too.
+fn World.plough(mut w: World, i: u64, f: Foe) {
+    for j in 0..w.n_foes.to_u64() {
+        if j != i && !is_boss(w.foes[j].kind) {
+            let dx = w.foes[j].x - f.x
+            let dy = w.foes[j].y - f.y
+            if dx * dx + dy * dy < 4.0 && w.foes[j].shoe_cd <= 0.0 {
+                w.foes[j].shoe_cd = 0.3
+                w.strike(j, 25.0, dx + f.vx * 0.1, dy + f.vy * 0.1, 22.0)
+            }
+        }
+    }
+}
+
+pub fn World.tick_foes(mut w: World, dt: f32) {
+    w.boss_hp = 0.0
+    w.boss_max = 0.0
+    let i: u64 = 0
+    while i < w.n_foes.to_u64() {
+        let f = w.foes[i]
+        if f.hp <= 0.0 {
+            w.kill(f)
+            w.n_foes -= 1
+            w.foes[i] = w.foes[w.n_foes.to_u64()]
+            continue
+        }
+        f.age += dt
+        f.flash = approach(f.flash, dt * 8.0)
+        f.squash = approach(f.squash, dt * 5.0)
+        f.shoe_cd = approach(f.shoe_cd, dt)
+        f.lid_cd = approach(f.lid_cd, dt)
+        f.root = approach(f.root, dt)
+        let was_slipping = f.slip > 0.0
+        f.slip = approach(f.slip, dt)
+        if f.kind == TAXI {
+            let dx = w.hero.x - f.x
+            let dy = w.hero.y - f.y
+            w.think_taxi(mut f, dt, dx, dy, length(dx, dy))
+            if f.state == 1 || f.state == 2 { w.plough(i, f) }
+        } else if was_slipping && f.kind != AICHA {
+            f.face += dt * 13.0
+        } else {
+            let (gx, gy) = w.think(mut f, dt)
+            let v = if f.root > 0.0 { 0.0 } else { f.speed }
+            let k = std.f32.min(1.0, dt * 9.0)
+            f.vx += (gx * v - f.vx) * k
+            f.vy += (gy * v - f.vy) * k
+            let hx = w.hero.x - f.x
+            let hy = w.hero.y - f.y
+            let fleeing = f.kind == MONKEY
+            let look = if fleeing { std.f32.atan2(f.vx, f.vy) } else { std.f32.atan2(hx, hy) }
+            f.face += turn(f.face, look) * std.f32.min(1.0, dt * 10.0)
+        }
+        f.x += (f.vx + f.kx) * dt
+        f.y += (f.vy + f.ky) * dt
+        let drag = std.f32.max(0.0, 1.0 - dt * 9.0)
+        f.kx *= drag
+        f.ky *= drag
+        f.phase += length(f.vx, f.vy) * dt
+        let hit_wall = w.clip(mut f.x, mut f.y, f.r, f.kind == AICHA)
+        if hit_wall && f.kind == TAXI && f.state == 1 {
+            f.state = 3
+            f.timer = 2.0
+            f.vx *= -0.35
+            f.vy *= -0.35
+            f.squash = 1.0
+            w.emit(E_CRASH, f.x, f.y, 0.0, 0.0, f.uid)
+        }
+        if is_boss(f.kind) && f.hp > w.boss_hp {
+            w.boss_hp = f.hp
+            w.boss_max = f.max_hp
+            w.boss_kind = f.kind
+        }
+        w.touch_hero(mut f)
+        w.foes[i] = f
+        // A monkey that got away takes its loot with it.
+        if f.kind == MONKEY && f.state == 1 && length(f.x - w.hero.x, f.y - w.hero.y) > 27.0 {
+            w.n_foes -= 1
+            w.foes[i] = w.foes[w.n_foes.to_u64()]
+            continue
+        }
+        i += 1
+    }
+    w.build_grid()
+    w.separate(dt)
+}
+
+fn World.touch_hero(mut w: World, mut f: Foe) {
+    let dx = w.hero.x - f.x
+    let dy = w.hero.y - f.y
+    let reach = f.r + 0.36
+    if dx * dx + dy * dy > reach * reach { return }
+    if f.slip > 0.0 || f.age < 0.35 { return }
+    let dmg: f32 = 8.0
+    if f.scale > 1.5 { dmg = 14.0 }
+    if f.kind == TAXI { dmg = if f.state == 1 { 30.0 } else { 6.0 } }
+    if f.kind == AICHA { dmg = 18.0 }
+    if f.kind == GUIDE { dmg = 4.0 }
+    if w.hurt_hero(dmg, dx, dy) {
+        f.kx -= dx * 9.0
+        f.ky -= dy * 9.0
+        f.squash = 1.0
+    }
+}
+
+/// Keeps a circle inside the walls and out of the scenery. True when it touched something.
+pub fn World.clip(w: World, mut x: f32, mut y: f32, r: f32, ghost: bool) -> bool {
+    let hit = false
+    let lim = ARENA - r
+    if x > lim || x < - lim || y > lim || y < - lim {
+        x = std.f32.clamp(x, - lim, lim)
+        y = std.f32.clamp(y, - lim, lim)
+        hit = true
+    }
+    if ghost { return hit }
+    for i in 0..w.n_rocks.to_u64() {
+        let k = w.rocks[i]
+        let dx = x - k.x
+        let dy = y - k.y
+        let reach = r + k.r
+        let d2 = dx * dx + dy * dy
+        if d2 < reach * reach {
+            let d = std.f32.max(0.001, d2.sqrt())
+            x = k.x + dx / d * reach
+            y = k.y + dy / d * reach
+            hit = true
+        }
+    }
+    hit
+}

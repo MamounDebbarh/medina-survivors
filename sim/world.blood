@@ -1,0 +1,353 @@
+namespace medina
+
+// Shared memory layout. JavaScript reads these structs straight from wasm memory.
+// tools/build.mjs parses this file and generates web/layout.js, so the two never drift.
+// Every field must be 4 bytes wide (f32 or u32), or an array of such structs.
+
+pub const MAX_FOES: u64 = 640
+pub const MAX_SHOTS: u64 = 256
+pub const MAX_ZONES: u64 = 96
+pub const MAX_GEMS: u64 = 512
+pub const MAX_EVENTS: u64 = 512
+pub const MAX_ROCKS: u64 = 128
+pub const GRID: u64 = 64
+pub const ARENA: f32 = 54.0
+
+@repr(C) @derive(Copy)
+pub struct Foe {
+    pub x: f32
+    pub y: f32
+    pub vx: f32
+    pub vy: f32
+    pub kx: f32
+    pub ky: f32
+    pub hp: f32
+    pub max_hp: f32
+    pub face: f32
+    pub phase: f32
+    pub flash: f32
+    pub squash: f32
+    pub scale: f32
+    pub r: f32
+    pub speed: f32
+    pub timer: f32
+    pub slip: f32
+    pub root: f32
+    pub age: f32
+    pub shoe_cd: f32
+    pub lid_cd: f32
+    pub kind: u32
+    pub state: u32
+    pub uid: u32
+    pub last_hit: u32
+    pub carry: u32
+}
+
+@repr(C) @derive(Copy)
+pub struct Shot {
+    pub x: f32
+    pub y: f32
+    pub vx: f32
+    pub vy: f32
+    pub t: f32
+    pub life: f32
+    pub dmg: f32
+    pub r: f32
+    pub spin: f32
+    pub tx: f32
+    pub ty: f32
+    pub kind: u32
+    pub state: u32
+    pub uid: u32
+    pub hits: u32
+}
+
+@repr(C) @derive(Copy)
+pub struct Zone {
+    pub x: f32
+    pub y: f32
+    pub r: f32
+    pub t: f32
+    pub life: f32
+    pub a: f32
+    pub b: f32
+    pub dmg: f32
+    pub kind: u32
+    pub uid: u32
+}
+
+@repr(C) @derive(Copy)
+pub struct Gem {
+    pub x: f32
+    pub y: f32
+    pub vx: f32
+    pub vy: f32
+    pub t: f32
+    pub value: u32
+    pub kind: u32
+    pub state: u32
+}
+
+@repr(C) @derive(Copy)
+pub struct Event {
+    pub x: f32
+    pub y: f32
+    pub a: f32
+    pub b: f32
+    pub kind: u32
+    pub c: u32
+}
+
+/// Solid scenery: a circle that blocks the hero and the enemies.
+@repr(C) @derive(Copy)
+pub struct Rock {
+    pub x: f32
+    pub y: f32
+    pub r: f32
+    pub kind: u32
+}
+
+@repr(C) @derive(Copy)
+pub struct Hero {
+    pub x: f32
+    pub y: f32
+    pub vx: f32
+    pub vy: f32
+    pub hp: f32
+    pub max_hp: f32
+    pub face: f32
+    pub phase: f32
+    pub iframe: f32
+    pub squash: f32
+    pub smoke: f32
+    pub slow: f32
+    pub pull: f32
+    pub lid_angle: f32
+    pub lid_radius: f32
+    pub lid_count: u32
+    pub khamsa: u32
+    pub khamsa_t: f32
+    pub magnet: f32
+    pub rush_t: f32
+    pub power_t: f32
+}
+
+@repr(C)
+pub struct World {
+    pub phase: u32
+    pub time: f32
+    pub dawn: f32
+    pub seed: u32
+    pub uid: u32
+    pub kills: u32
+    pub level: u32
+    pub xp: u32
+    pub xp_next: u32
+    pub n_foes: u32
+    pub n_shots: u32
+    pub n_zones: u32
+    pub n_gems: u32
+    pub n_events: u32
+    pub n_rocks: u32
+    pub n_choices: u32
+    pub boss_hp: f32
+    pub boss_max: f32
+    pub boss_kind: u32
+    pub spawn_t: f32
+    pub special_t: f32
+    pub wave: u32
+    pub luck_t: f32
+    pub luck_kind: u32
+    pub cd_shoe: f32
+    pub cd_tea: f32
+    pub cd_oil: f32
+    pub cd_mum: f32
+    pub cd_nail: f32
+    pub cd_goat: f32
+    pub hero: Hero
+    pub choices: [u32; 4]
+    pub levels: [u32; 18]
+    pub foes: [Foe; 640]
+    pub shots: [Shot; 256]
+    pub zones: [Zone; 96]
+    pub gems: [Gem; 512]
+    pub events: [Event; 512]
+    pub rocks: [Rock; 128]
+    pub grid_head: [u32; 4096]
+    pub grid_next: [u32; 640]
+}
+
+// Game phases.
+pub const PLAY: u32 = 1
+pub const CHOOSE: u32 = 2
+pub const DEAD: u32 = 3
+pub const WON: u32 = 4
+
+// Enemies.
+pub const CAT: u32 = 0
+pub const GUIDE: u32 = 1
+pub const SELLER: u32 = 2
+pub const CHARMER: u32 = 3
+pub const MONKEY: u32 = 4
+pub const DEALER: u32 = 5
+pub const TAXI: u32 = 6
+pub const AICHA: u32 = 7
+
+// Shots. From COBRA on, they are hostile.
+pub const SHOE: u32 = 0
+pub const MUM: u32 = 1
+pub const FURY: u32 = 2
+pub const GOAT: u32 = 3
+pub const COBRA: u32 = 4
+pub const CARPET: u32 = 5
+pub const BOTTLE: u32 = 6
+pub const ORB: u32 = 7
+
+// Ground zones.
+pub const Z_TEA: u32 = 0
+pub const Z_OIL: u32 = 1
+pub const Z_SMOKE: u32 = 2
+pub const Z_CARPET: u32 = 3
+pub const Z_NAIL: u32 = 4
+pub const Z_LINE: u32 = 5
+pub const Z_CHARM: u32 = 6
+pub const Z_STEAM: u32 = 7
+
+// Pickups.
+pub const G_GEM: u32 = 0
+pub const G_ORANGE: u32 = 1
+pub const G_MAGNET: u32 = 2
+
+// Abilities: indexes of World.levels.
+pub const A_SHOE: u32 = 0
+pub const A_TEA: u32 = 1
+pub const A_LID: u32 = 2
+pub const A_OIL: u32 = 3
+pub const A_KHAMSA: u32 = 4
+pub const A_SELLOU: u32 = 5
+pub const A_HIGH_TEA: u32 = 6
+pub const A_RAS: u32 = 7
+pub const A_MUM: u32 = 8
+pub const A_DONKEY: u32 = 9
+pub const A_NAIL: u32 = 10
+pub const A_BARAKA: u32 = 11
+pub const A_KESSA: u32 = 12
+pub const A_INCHALLAH: u32 = 13
+pub const A_FURY: u32 = 14
+pub const A_WEDDING: u32 = 15
+pub const A_COUSCOUS: u32 = 16
+pub const A_GOATS: u32 = 17
+
+// Events for the renderer.
+pub const E_HIT: u32 = 1
+pub const E_KILL: u32 = 2
+pub const E_GEM: u32 = 3
+pub const E_HURT: u32 = 4
+pub const E_LEVEL: u32 = 5
+pub const E_THROW: u32 = 6
+pub const E_TEA: u32 = 7
+pub const E_SAY: u32 = 8
+pub const E_SMOKE: u32 = 9
+pub const E_LAND: u32 = 10
+pub const E_BOSS: u32 = 11
+pub const E_CRASH: u32 = 12
+pub const E_BLOCK: u32 = 13
+pub const E_PICK: u32 = 14
+pub const E_LUCK: u32 = 15
+pub const E_HEAL: u32 = 16
+pub const E_CATCH: u32 = 17
+pub const E_NAIL: u32 = 18
+pub const E_STEAL: u32 = 19
+pub const E_PUFF: u32 = 20
+pub const E_ORBS: u32 = 21
+pub const E_CHARGE: u32 = 22
+pub const E_DEAD: u32 = 23
+pub const E_DAWN: u32 = 24
+pub const E_WAVE: u32 = 25
+pub const E_GOATS: u32 = 26
+pub const E_SLIP: u32 = 27
+pub const E_MAGNET: u32 = 28
+
+/// Next 32 random bits (xorshift).
+pub fn World.roll(mut w: World) -> u32 {
+    let s = w.seed
+    s ^= s << 13
+    s ^= s >> 17
+    s ^= s << 5
+    w.seed = s
+    s
+}
+
+/// Random number in 0..1.
+pub fn World.rand(mut w: World) -> f32 {
+    (w.roll() >> 8).to_f32() / 16777216.0
+}
+
+pub fn World.between(mut w: World, lo: f32, hi: f32) -> f32 {
+    lo + (hi - lo) * w.rand()
+}
+
+pub fn World.next_uid(mut w: World) -> u32 {
+    w.uid += 1
+    w.uid
+}
+
+pub fn World.emit(mut w: World, kind: u32, x: f32, y: f32, a: f32, b: f32, c: u32) {
+    let n = w.n_events.to_u64()
+    if n < MAX_EVENTS {
+        w.events[n] = Event { x: x, y: y, a: a, b: b, kind: kind, c: c }
+        w.n_events += 1
+    }
+}
+
+pub fn World.lv(w: World, id: u32) -> u32 { w.levels[id.to_u64()] }
+
+pub fn World.lvf(w: World, id: u32) -> f32 { w.levels[id.to_u64()].to_f32() }
+
+pub fn World.add_zone(mut w: World, kind: u32, x: f32, y: f32, r: f32, life: f32, dmg: f32, a: f32, b: f32) {
+    let n = w.n_zones.to_u64()
+    if n < MAX_ZONES {
+        let uid = w.next_uid()
+        w.zones[n] = Zone { x: x, y: y, r: r, t: 0.0, life: life, a: a, b: b, dmg: dmg, kind: kind, uid: uid }
+        w.n_zones += 1
+    }
+}
+
+pub fn World.add_shot(mut w: World, kind: u32, x: f32, y: f32, vx: f32, vy: f32, life: f32, dmg: f32, r: f32) {
+    let n = w.n_shots.to_u64()
+    if n < MAX_SHOTS {
+        let uid = w.next_uid()
+        w.shots[n] = Shot {
+            x: x, y: y, vx: vx, vy: vy, t: 0.0, life: life, dmg: dmg, r: r, spin: 0.0
+            tx: x, ty: y, kind: kind, state: 0, uid: uid, hits: 0
+        }
+        w.n_shots += 1
+    }
+}
+
+pub fn World.add_gem(mut w: World, kind: u32, x: f32, y: f32, value: u32) {
+    let n = w.n_gems.to_u64()
+    if n < MAX_GEMS {
+        let a = w.rand() * std.f32.TAU
+        let v = w.between(1.5, 5.0)
+        w.gems[n] = Gem {
+            x: x, y: y, vx: std.f32.cos(a) * v, vy: std.f32.sin(a) * v
+            t: 0.0, value: value, kind: kind, state: 0
+        }
+        w.n_gems += 1
+    } else {
+        // Full: the value joins a gem that is already on the ground.
+        let i = (w.roll() % w.n_gems).to_u64()
+        w.gems[i].value += value
+    }
+}
+
+pub fn length(x: f32, y: f32) -> f32 { (x * x + y * y).sqrt() }
+
+/// Shortest turn from angle a to angle b.
+pub fn turn(a: f32, b: f32) -> f32 {
+    let d = std.f32.rem_euclid(b - a, std.f32.TAU)
+    if d > std.f32.PI { d - std.f32.TAU } else { d }
+}
+
+pub fn approach(v: f32, dt: f32) -> f32 { std.f32.max(0.0, v - dt) }

@@ -1,0 +1,29 @@
+namespace medina
+
+test "turn takes the short way round" {
+    assert (turn(0.1, 6.2) + 0.183_185).abs() < 0.001
+    assert (turn(6.2, 0.1) - 0.183_185).abs() < 0.001
+    assert turn(1.0, 1.0) == 0.0
+}
+
+test "timers stop at zero" {
+    assert approach(0.5, 0.2) > 0.29
+    assert approach(0.1, 0.2) == 0.0
+}
+
+test "shy enemies keep their distance" {
+    assert keep_away(20.0, 9.0) == 1.0
+    assert keep_away(9.0, 9.0) == 0.0
+    assert keep_away(3.0, 9.0) < 0.0
+}
+
+test "ability limits" {
+    assert max_level(A_KHAMSA) == 3
+    assert max_level(A_SHOE) == 5
+    assert max_level(A_GOATS) == 1
+}
+
+test "only the taxi and Aicha are bosses" {
+    assert is_boss(TAXI) && is_boss(AICHA)
+    assert !is_boss(DEALER) && !is_boss(CAT)
+}
