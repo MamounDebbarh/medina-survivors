@@ -2,11 +2,15 @@
 
 **A funny survivor-like game in a Moroccan medina at night. Throw slippers, pour tea, and stay alive until the rooster crows.**
 
+**[Play it in the browser](https://medina-survivors.pages.dev/)** (computer or phone)
+
 ![The hero throws flaming slippers at a crowd of cats in the medina](docs/swarm.jpg)
 
 The game rules are written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly. three.js draws the picture from the same memory. There is no game engine, no bundler and no image or sound file: code makes every model, icon, sound and song.
 
 ## Play
+
+Play online at [medina-survivors.pages.dev](https://medina-survivors.pages.dev/), or run it on your computer.
 
 You need Node.js 18 or later and a browser with WebGL 2. There is nothing to install.
 
@@ -95,6 +99,14 @@ cd sim && blood test && blood check && blood lint
 | `web/` | The page, input, interface and audio. This folder is the full static site |
 | `web/render/` | Models, town, light, particles and camera |
 | `tools/` | Build, local server and bot |
+
+## Deploy
+
+The `web/` folder is static, so any static host works. The live copy is on Cloudflare Pages:
+
+```sh
+npx wrangler pages deploy web --project-name medina-survivors --branch main
+```
 
 ## Credits
 
